@@ -183,6 +183,13 @@ async def upload_document(file:UploadFile=File(...),document_type:str=Form(defau
       ".jpg":data.startswith(b"\xff\xd8\xff"),".jpeg":data.startswith(b"\xff\xd8\xff"),
       ".webp":len(data)>12 and data[:4]==b"RIFF" and data[8:12]==b"WEBP"}
     if not signatures.get(ext,False):raise HTTPException(415,"File content does not match extension")
+    if ext!=".pdf":
+        from PIL import Image
+        try:
+            with Image.open(io.BytesIO(data)) as check_image:
+                if check_image.width*check_image.height>40000000:raise HTTPException(413,"Image dimensions exceed the 40-megapixel limit")
+        except HTTPException:raise
+        except Exception:raise HTTPException(415,"Invalid image file")
     digest=hashlib.sha256(data).hexdigest();c=connect()
     try:
         old=c.execute("SELECT * FROM documents WHERE sha256=?",(digest,)).fetchone()
