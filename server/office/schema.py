@@ -5,7 +5,9 @@ SCHEMA_VERSION=1
 DDL="""CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','staff','readonly')),active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),token_hash TEXT UNIQUE NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL);\nCREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY,username TEXT NOT NULL,attempted_at TEXT NOT NULL,success INTEGER NOT NULL);\nCREATE INDEX IF NOT EXISTS idx_auth_attempts_username_time ON auth_attempts(username,attempted_at);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),token_hash TEXT UNIQUE NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY,username TEXT NOT NULL,attempted_at TEXT NOT NULL,success INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_auth_attempts_username_time ON auth_attempts(username,attempted_at);
 CREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT,before_json TEXT,after_json TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS suppliers(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT,phone TEXT,address TEXT,kvk TEXT,vat_id TEXT,notes TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT,phone TEXT,address TEXT,postal_code TEXT,city TEXT,notes TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
