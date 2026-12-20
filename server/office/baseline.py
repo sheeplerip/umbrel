@@ -1,16 +1,29 @@
 """Cohesive API baseline for Knetterman's Office."""
-import json, os, sqlite3, uuid
+import hashlib, hmac, json, os, sqlite3, uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, HTTPException, Depends, Header
+from fastapi import APIRouter, HTTPException, Depends, Header, Request
 from .schema import connect, migrate
 router=APIRouter(prefix="/api")
 def now(): return datetime.now(timezone.utc).isoformat()
 def ident(): return str(uuid.uuid4())
 def money(v): return int((Decimal(str(v))*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-def auth(authorization:str|None=Header(default=None)):
-    token=os.getenv("OFFICE_API_TOKEN","")
-    if not token or authorization!=f"Bearer {token}": raise HTTPException(401,"Authentication required")
+def auth(authorization:str|None=Header(default=None),request:Request=None):
+    bearer=(authorization or "").removeprefix("Bearer ").strip()
+    if not bearer: raise HTTPException(401,"Authentication required")
+    c=connect()
+    try:
+        session=c.execute("SELECT u.id,u.username,u.role,u.active,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",(hashlib.sha256(bearer.encode()).hexdigest(),)).fetchone()
+        if session and session["active"] and session["expires_at"]>now():
+            if request and request.method not in {"GET","HEAD","OPTIONS"} and session["role"]=="readonly":
+                raise HTTPException(403,"Read-only account")
+            return {"id":session["id"],"username":session["username"],"role":session["role"]}
+        count=c.execute("SELECT count(*) FROM users").fetchone()[0]
+        legacy=os.getenv("OFFICE_API_TOKEN","")
+        if count==0 and legacy and hmac.compare_digest(bearer,legacy):
+            return {"id":None,"username":"bootstrap","role":"owner"}
+        raise HTTPException(401,"Session expired or authentication required")
+    finally:c.close()
 def init_schema():
     c=connect();migrate(c);c.close()
 def rows(sql,args=()):
