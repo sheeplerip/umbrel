@@ -39,9 +39,6 @@ def init():
  CREATE INDEX IF NOT EXISTS ix_expenses_date ON expenses(expense_date);
  CREATE INDEX IF NOT EXISTS ix_docs_hash ON documents(sha256);
  """)
- c.execute("INSERT OR IGNORE INTO settings VALUES('invoice_prefix','KMO')")
- c.execute("INSERT OR IGNORE INTO settings VALUES('invoice_next_sequence','1')")
- c.execute("INSERT OR IGNORE INTO settings VALUES('vat_registration_status','not_configured')")
  c.close()
 @app.on_event("startup")
 def startup(): init()
