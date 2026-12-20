@@ -68,6 +68,9 @@ class NewUser(BaseModel):
     username:str=Field(min_length=3,max_length=80)
     password:str=Field(min_length=12,max_length=256)
     role:str="staff"
+class PasswordChange(BaseModel):
+    current_password:str
+    new_password:str=Field(min_length=12,max_length=256)
 
 @router.get("/auth/status")
 def auth_status():
@@ -124,6 +127,21 @@ def logout(authorization:str|None=Header(default=None)):
 @router.get("/auth/me",dependencies=[Depends(auth)])
 def whoami(user=Depends(auth)):
     return {"id":user.get("id"),"username":user.get("username"),"role":user.get("role")}
+
+@router.post("/auth/password",dependencies=[Depends(auth)])
+def change_password(x:PasswordChange,user=Depends(auth)):
+    if not user.get("id"):raise HTTPException(401,"Create an owner account before changing the bootstrap credential")
+    c=connect()
+    try:
+        record=c.execute("SELECT * FROM users WHERE id=? AND active=1",(user["id"],)).fetchone()
+        if not record or not password_ok(x.current_password,record["password_hash"]):raise HTTPException(401,"Current password is incorrect")
+        c.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(x.new_password),user["id"]))
+        c.execute("DELETE FROM sessions WHERE user_id=?",(user["id"],))
+        token=secrets.token_urlsafe(48)
+        c.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",(ident(),user["id"],token_hash(token),(datetime.now(timezone.utc)+timedelta(days=30)).isoformat(),now()))
+        audit(c,user,"change_password","users",user["id"])
+        return {"access_token":token,"token_type":"bearer","expires_in":2592000}
+    finally:c.close()
 
 @router.get("/users",dependencies=[Depends(owner)])
 def users():
