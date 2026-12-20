@@ -1,4 +1,6 @@
 import json
+import pytest
+from fastapi import HTTPException
 from starlette.requests import Request
 from office.schema import connect, migrate
 from office import baseline, complete
@@ -16,6 +18,10 @@ def test_owner_setup_login_and_session_auth(tmp_path, monkeypatch):
     principal=baseline.auth(request,"Bearer "+login["access_token"])
     assert principal["username"]=="owner"
     assert principal["role"]=="owner"
+    changed=complete.change_password(complete.PasswordChange(current_password="correct horse battery staple",new_password="a different strong password"),principal)
+    assert changed["access_token"]
+    with pytest.raises(HTTPException):baseline.auth(request,"Bearer "+login["access_token"])
+    assert baseline.auth(request,"Bearer "+changed["access_token"])["username"]=="owner"
 
 def test_password_hash_is_not_plaintext_and_verifies():
     encoded=complete.password_hash("correct horse battery staple")
