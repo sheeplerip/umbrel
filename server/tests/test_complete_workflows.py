@@ -1,0 +1,39 @@
+import json
+from starlette.requests import Request
+from office.schema import connect, migrate
+from office import baseline, complete
+
+def test_owner_setup_login_and_session_auth(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("OFFICE_API_TOKEN", "bootstrap-secret")
+    c=connect();migrate(c);c.close()
+    result=complete.setup(complete.Setup(username="owner",password="correct horse battery staple"),"Bearer bootstrap-secret")
+    assert result["created"] is True
+    login=complete.login(complete.Login(username="owner",password="correct horse battery staple"))
+    assert login["token_type"]=="bearer"
+    request=Request({"type":"http","method":"GET","path":"/api/dashboard","headers":[],"query_string":b"","server":("test",80),"client":("test",1),"scheme":"http"})
+    principal=baseline.auth(request,"Bearer "+login["access_token"])
+    assert principal["username"]=="owner"
+    assert principal["role"]=="owner"
+
+def test_password_hash_is_not_plaintext_and_verifies():
+    encoded=complete.password_hash("correct horse battery staple")
+    assert "correct horse battery staple" not in encoded
+    assert complete.password_ok("correct horse battery staple",encoded)
+    assert not complete.password_ok("wrong password",encoded)
+
+def test_backup_checksum_and_database_integrity(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICE_DATA_DIR",str(tmp_path))
+    complete.DATA=tmp_path
+    complete.DOCS=tmp_path/"documents"
+    complete.BACKUPS=tmp_path/"backups"
+    complete.DOCS.mkdir()
+    (complete.DOCS/"receipt-test.pdf").write_bytes(b"%PDF-1.4 test fixture")
+    c=connect();migrate(c)
+    c.execute("INSERT INTO customers(id,name,created_at,updated_at) VALUES('test-customer','Test customer','now','now')")
+    c.close()
+    backup=complete.make_backup()
+    checked=complete.verify_backup(backup)
+    assert checked["valid"] is True
+    assert checked["database_integrity"]=="ok"
+    assert checked["checked_files"]==2
