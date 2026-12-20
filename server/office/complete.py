@@ -4,7 +4,7 @@ import asyncio, base64, csv, hashlib, hmac, io, json, os, secrets, shutil, sqlit
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
-from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from reportlab.lib import colors
@@ -163,7 +163,7 @@ def update_record(resource:str,rid:str,payload:dict,user=Depends(auth)):
     finally:c.close()
 
 @router.post("/documents",dependencies=[Depends(auth)])
-async def upload_document(file:UploadFile=File(...),document_type:str="other",user=Depends(auth)):
+async def upload_document(file:UploadFile=File(...),document_type:str=Form(default="other"),user=Depends(auth)):
     name=Path(file.filename or "upload.bin").name;ext=Path(name).suffix.lower()
     if ext not in {".pdf",".png",".jpg",".jpeg",".webp"}:raise HTTPException(415,"Only PDF, PNG, JPEG and WEBP are accepted")
     data=await file.read(MAX_UPLOAD+1)
