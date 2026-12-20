@@ -10,8 +10,8 @@ if not core.TOKEN:
     raise RuntimeError("OFFICE_API_TOKEN must be set; refusing to start without initial setup authentication.")
 
 app=core.app
-app.include_router(baseline_router)
 app.include_router(complete_router)
+app.include_router(baseline_router)
 _backup_task=None
 
 @app.on_event("startup")
