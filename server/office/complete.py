@@ -90,7 +90,7 @@ def login(x:Login,request:Request):
             c.execute("INSERT INTO auth_attempts VALUES(?,?,?,0)",(ident(),x.username.strip(),now()))
             raise HTTPException(401,"Invalid username or password")
         c.execute("INSERT INTO auth_attempts VALUES(?,?,?,1)",(ident(),x.username.strip(),now()))
-        c.execute("DELETE FROM auth_attempts WHERE attempted_at<?",(datetime.now(timezone.utc)-timedelta(days=30)).isoformat())
+        c.execute("DELETE FROM auth_attempts WHERE attempted_at<?",((datetime.now(timezone.utc)-timedelta(days=30)).isoformat(),))
         token=secrets.token_urlsafe(48)
         c.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",(ident(),u["id"],token_hash(token),(datetime.now(timezone.utc)+timedelta(days=30)).isoformat(),now()))
         audit(c,{"id":u["id"]},"login","sessions",None)
