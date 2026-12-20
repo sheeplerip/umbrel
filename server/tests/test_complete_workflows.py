@@ -74,3 +74,14 @@ def test_only_one_active_work_timer_can_exist(tmp_path, monkeypatch):
     c.execute("UPDATE work_sessions SET ended_at='2026-12-20T11:00:00+00:00' WHERE id='timer-1'")
     c.execute("INSERT INTO work_sessions(id,work_type,started_at,break_seconds,billable,created_at) VALUES('timer-2','repair','2026-12-20T11:01:00+00:00',0,1,'now')")
     c.close()
+
+def test_ocr_field_suggestions_are_low_confidence_and_review_required():
+    text="Scooter Parts BV\nFactuurnummer: F2026-001\nDatum: 20-12-2026\nTotaal te betalen: EUR 12,34\nBTW bedrag: EUR 2,14"
+    fields=complete.ocr_field_candidates(text)
+    assert fields["supplier_candidate"]=="Scooter Parts BV"
+    assert fields["invoice_number_candidate"]=="F2026-001"
+    assert fields["date_candidate"]=="20-12-2026"
+    assert fields["total_candidate"]=="12,34"
+    assert fields["vat_candidate"]=="2,14"
+    assert fields["confidence"]=="low"
+    assert fields["review_required"] is True
