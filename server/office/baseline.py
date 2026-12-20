@@ -68,7 +68,7 @@ def create_resource(resource:str,payload:dict):
     try:
         c.execute("BEGIN IMMEDIATE");c.execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",[data[k] for k in cols])
         if table=="inventory_items" and opening:
-            c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?,?,?,?)",(ident(),i,"opening",opening,int(data.get("purchase_cost_cents",0)),"Opening balance",None,None,None,stamp))
+            c.execute("INSERT INTO stock_movements(id,item_id,movement_type,quantity_delta,unit_cost_cents,reason,job_id,expense_id,invoice_line_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(ident(),i,"opening",opening,int(data.get("purchase_cost_cents",0)),"Opening balance",None,None,None,stamp))
         c.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",(ident(),None,"create",table,i,None,json.dumps(data,default=str),stamp))
         c.commit();return dict(c.execute(f"SELECT * FROM {table} WHERE id=?",(i,)).fetchone())
     except sqlite3.IntegrityError as e:c.rollback();raise HTTPException(422,str(e))
@@ -90,7 +90,7 @@ def create_invoice(payload:dict):
         c.execute("BEGIN IMMEDIATE")
         if not c.execute("SELECT id FROM customers WHERE id=?",(payload.get("customer_id"),)).fetchone():raise HTTPException(404,"Customer not found")
         c.execute("INSERT INTO invoices(id,customer_id,job_id,status,due_date,service_date,net_cents,vat_cents,gross_cents,notes,created_at) VALUES(?,?,?,'draft',?,?,?,?,?,?,?)",(iid,payload["customer_id"],payload.get("job_id"),payload.get("due_date"),payload.get("service_date"),net,vat,net+vat,payload.get("notes"),now()))
-        c.executemany("INSERT INTO invoice_lines VALUES(?,?,?,?,?,?,?,?,?,?,?)",prepared);c.commit()
+        c.executemany("INSERT INTO invoice_lines(id,invoice_id,description,quantity,unit,unit_price_cents,vat_rate,net_cents,vat_cents,line_type,inventory_item_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",prepared);c.commit()
         return {"invoice":dict(c.execute("SELECT * FROM invoices WHERE id=?",(iid,)).fetchone()),"lines":[dict(r) for r in c.execute("SELECT * FROM invoice_lines WHERE invoice_id=?",(iid,))]}
     except sqlite3.IntegrityError as e:c.rollback();raise HTTPException(422,str(e))
     finally:c.close()
