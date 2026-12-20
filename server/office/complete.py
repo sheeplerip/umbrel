@@ -98,6 +98,10 @@ def logout(authorization:str|None=Header(default=None)):
     finally:c.close()
     return {"logged_out":True}
 
+@router.get("/auth/me",dependencies=[Depends(auth)])
+def whoami(user=Depends(auth)):
+    return {"id":user.get("id"),"username":user.get("username"),"role":user.get("role")}
+
 @router.get("/users",dependencies=[Depends(owner)])
 def users():
     c=connect()
