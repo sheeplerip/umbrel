@@ -1,6 +1,6 @@
 """Secure account sessions, documents/OCR, PDFs, exports and backup workflows."""
 from __future__ import annotations
-import asyncio, base64, csv, hashlib, hmac, io, json, os, secrets, shutil, sqlite3, zipfile
+import asyncio, base64, csv, hashlib, hmac, io, json, os, re, secrets, shutil, sqlite3, zipfile
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
@@ -33,6 +33,21 @@ def password_ok(password,encoded):
         actual=hashlib.pbkdf2_hmac("sha256",password.encode(),base64.urlsafe_b64decode(salt),int(rounds))
         return algorithm=="pbkdf2_sha256" and hmac.compare_digest(actual,base64.urlsafe_b64decode(digest))
     except Exception: return False
+
+def ocr_field_candidates(text):
+    lines=[line.strip() for line in text.splitlines() if line.strip()]
+    def find(pattern):
+        match=re.search(pattern,text,re.IGNORECASE)
+        return match.group(1).strip() if match else None
+    return {
+        "supplier_candidate":lines[0][:100] if lines else None,
+        "invoice_number_candidate":find(r"(?:factuur(?:nummer)?|invoice(?:\\s+number)?|bonnummer)\\s*[:#]?\\s*([A-Z0-9][A-Z0-9./-]{2,})"),
+        "date_candidate":find(r"\\b((?:[0-3]?\\d[./-][01]?\\d[./-](?:20)?\\d{2})|(?:20\\d{2}-[01]\\d-[0-3]\\d))\\b"),
+        "total_candidate":find(r"(?:totaal(?:\\s+te\\s+betalen)?|total(?:\\s+due)?|te betalen|amount due)\\s*[:=]?\\s*(?:EUR|€)?\\s*([0-9][0-9.,]*)"),
+        "vat_candidate":find(r"(?:btw|VAT)\\s*(?:bedrag)?\\s*[:=]?\\s*(?:EUR|€)?\\s*([0-9][0-9.,]*)"),
+        "confidence":"low",
+        "review_required":True
+    }
 
 def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
 def audit(c,user,action,kind,rid,before=None,after=None):
@@ -214,7 +229,7 @@ async def upload_document(file:UploadFile=File(...),document_type:str=Form(defau
         except Exception as e:error=type(e).__name__
         try:
             c.execute("INSERT INTO documents(id,original_name,stored_name,mime_type,size_bytes,sha256,document_type,ocr_status,ocr_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-              (did,name,stored,file.content_type or "application/octet-stream",len(data),digest,document_type,ocr_status,json.dumps({"text":ocr_text,"error":error,"review_required":True},ensure_ascii=False),now()))
+              (did,name,stored,file.content_type or "application/octet-stream",len(data),digest,document_type,ocr_status,json.dumps({"text":ocr_text,"fields":ocr_field_candidates(ocr_text),"error":error,"review_required":True},ensure_ascii=False),now()))
             audit(c,user,"upload","documents",did,after={"filename":name,"ocr_status":ocr_status})
         except Exception:dest.unlink(missing_ok=True);raise
         return {"duplicate":False,"document":dict(c.execute("SELECT * FROM documents WHERE id=?",(did,)).fetchone())}
