@@ -41,10 +41,10 @@ def ocr_field_candidates(text):
         return match.group(1).strip() if match else None
     return {
         "supplier_candidate":lines[0][:100] if lines else None,
-        "invoice_number_candidate":find(r"(?:factuur(?:nummer)?|invoice(?:\\s+number)?|bonnummer)\\s*[:#]?\\s*([A-Z0-9][A-Z0-9./-]{2,})"),
-        "date_candidate":find(r"\\b((?:[0-3]?\\d[./-][01]?\\d[./-](?:20)?\\d{2})|(?:20\\d{2}-[01]\\d-[0-3]\\d))\\b"),
-        "total_candidate":find(r"(?:totaal(?:\\s+te\\s+betalen)?|total(?:\\s+due)?|te betalen|amount due)\\s*[:=]?\\s*(?:EUR|€)?\\s*([0-9][0-9.,]*)"),
-        "vat_candidate":find(r"(?:btw|VAT)\\s*(?:bedrag)?\\s*[:=]?\\s*(?:EUR|€)?\\s*([0-9][0-9.,]*)"),
+        "invoice_number_candidate":find(r"(?:factuur(?:nummer)?|invoice(?:\s+number)?|bonnummer)\s*[:#]?\s*([A-Z0-9][A-Z0-9./-]{2,})"),
+        "date_candidate":find(r"\b((?:[0-3]?\d[./-][01]?\d[./-](?:20)?\d{2})|(?:20\d{2}-[01]\d-[0-3]\d))\b"),
+        "total_candidate":find(r"(?:totaal(?:\s+te\s+betalen)?|total(?:\s+due)?|te betalen|amount due)\s*[:=]?\s*(?:EUR|€)?\s*([0-9][0-9.,]*)"),
+        "vat_candidate":find(r"(?:btw|VAT)\s*(?:bedrag)?\s*[:=]?\s*(?:EUR|€)?\s*([0-9][0-9.,]*)"),
         "confidence":"low",
         "review_required":True
     }
