@@ -356,7 +356,7 @@ def summary_pdf(start:date,end:date):
 
 def make_backup():
     DATA.mkdir(parents=True,exist_ok=True);DOCS.mkdir(parents=True,exist_ok=True);BACKUPS.mkdir(parents=True,exist_ok=True)
-    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ");tmp=BACKUPS/("."+stamp+".sqlite");target=BACKUPS/("kmo-"+stamp+".zip")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ");tmp=BACKUPS/("."+stamp+".sqlite");target=BACKUPS/("kmo-"+stamp+".zip")
     src=connect();dst=sqlite3.connect(tmp)
     try:src.backup(dst)
     finally:dst.close();src.close()
