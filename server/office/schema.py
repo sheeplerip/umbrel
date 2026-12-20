@@ -51,6 +51,7 @@ def migrate(c):
  c.executescript(DDL)
  # Additive compatibility for databases created by the earlier preview. Existing rows are preserved.
  additions={
+ "settings":{"updated_at":"TEXT NOT NULL DEFAULT ''"},
  "customers":{"updated_at":"TEXT NOT NULL DEFAULT ''"},
  "vehicles":{"year":"INTEGER"},
  "jobs":{"warranty_until":"TEXT","follow_up_notes":"TEXT","created_at":"TEXT NOT NULL DEFAULT ''","updated_at":"TEXT NOT NULL DEFAULT ''"},
@@ -69,6 +70,6 @@ def migrate(c):
    if name not in existing:c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
  c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(?,datetime('now'))",(SCHEMA_VERSION,))
  defaults={"invoice_prefix":"KMO","invoice_next_sequence":"1","business_name":"Knetterman's Office","business_country":"NL","currency":"EUR","vat_mode":"configurable","work_reminder_interval_minutes":"120","work_reminder_break_minutes":"10"}
- c.executemany("INSERT OR IGNORE INTO settings VALUES(?,?,datetime('now'))",[(k,v) for k,v in defaults.items()])
+ c.executemany("INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES(?,?,datetime('now'))",[(k,v) for k,v in defaults.items()])
  cats=[("stock","Stock / parts for resale","inventory"),("consumed-parts","Parts consumed in jobs","consumed_parts"),("consumables","Consumables","consumables"),("tools","Tools and equipment","asset"),("transport","Transport and fuel","transport"),("online","Online purchases","online"),("private-used","Private / used purchases","private_used"),("other","Other","other")]
  c.executemany("INSERT OR IGNORE INTO expense_categories VALUES(?,?,?)",cats)
