@@ -38,3 +38,25 @@ def test_backup_checksum_and_database_integrity(tmp_path, monkeypatch):
     assert checked["valid"] is True
     assert checked["database_integrity"]=="ok"
     assert checked["checked_files"]==2
+
+def test_restore_creates_safety_backup_and_restores_database(tmp_path, monkeypatch):
+    monkeypatch.setenv("OFFICE_DATA_DIR",str(tmp_path))
+    complete.DATA=tmp_path
+    complete.DOCS=tmp_path/"documents"
+    complete.BACKUPS=tmp_path/"backups"
+    complete.DOCS.mkdir()
+    (complete.DOCS/"original.txt").write_text("original document")
+    c=connect();migrate(c)
+    c.execute("INSERT INTO customers(id,name,created_at,updated_at) VALUES('restore-customer','Before restore','now','now')")
+    c.close()
+    backup=complete.make_backup()
+    c=connect()
+    c.execute("UPDATE customers SET name='After backup' WHERE id='restore-customer'")
+    c.close()
+    result=complete.restore(backup.name,{"confirm":True},{"id":"owner","role":"owner"})
+    assert result["restored"] is True
+    c=connect()
+    assert c.execute("SELECT name FROM customers WHERE id='restore-customer'").fetchone()[0]=="Before restore"
+    c.close()
+    assert (complete.DOCS/"original.txt").read_text()=="original document"
+    assert (complete.BACKUPS/result["pre_restore_backup"]).is_file()
