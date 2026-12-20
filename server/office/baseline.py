@@ -1,16 +1,29 @@
 """Cohesive API baseline for Knetterman's Office."""
-import json, os, sqlite3, uuid
+import hashlib, hmac, json, os, sqlite3, uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, HTTPException, Depends, Header
+from fastapi import APIRouter, HTTPException, Depends, Header, Request
 from .schema import connect, migrate
 router=APIRouter(prefix="/api")
 def now(): return datetime.now(timezone.utc).isoformat()
 def ident(): return str(uuid.uuid4())
 def money(v): return int((Decimal(str(v))*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-def auth(authorization:str|None=Header(default=None)):
-    token=os.getenv("OFFICE_API_TOKEN","")
-    if not token or authorization!=f"Bearer {token}": raise HTTPException(401,"Authentication required")
+def auth(request:Request,authorization:str|None=Header(default=None)):
+    bearer=(authorization or "").removeprefix("Bearer ").strip()
+    if not bearer: raise HTTPException(401,"Authentication required")
+    c=connect()
+    try:
+        session=c.execute("SELECT u.id,u.username,u.role,u.active,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",(hashlib.sha256(bearer.encode()).hexdigest(),)).fetchone()
+        if session and session["active"] and session["expires_at"]>now():
+            if request and request.method not in {"GET","HEAD","OPTIONS"} and session["role"]=="readonly":
+                raise HTTPException(403,"Read-only account")
+            return {"id":session["id"],"username":session["username"],"role":session["role"]}
+        count=c.execute("SELECT count(*) FROM users").fetchone()[0]
+        legacy=os.getenv("OFFICE_API_TOKEN","")
+        if count==0 and legacy and hmac.compare_digest(bearer,legacy):
+            return {"id":None,"username":"bootstrap","role":"owner"}
+        raise HTTPException(401,"Session expired or authentication required")
+    finally:c.close()
 def init_schema():
     c=connect();migrate(c);c.close()
 def rows(sql,args=()):
@@ -43,7 +56,7 @@ def list_resource(resource:str):
     if resource not in RESOURCES:raise HTTPException(404,"Unknown resource")
     return rows(f"SELECT * FROM {RESOURCES[resource][0]} ORDER BY rowid DESC LIMIT 1000")
 @router.post("/{resource}",dependencies=[Depends(auth)])
-def create_resource(resource:str,payload:dict):
+def create_resource(resource:str,payload:dict,user=Depends(auth)):
     if resource not in RESOURCES:raise HTTPException(404,"Unknown resource")
     table,allowed=RESOURCES[resource];data={k:v for k,v in payload.items() if k in allowed}
     required={"suppliers":{"name"},"customers":{"name"},"vehicles":{"customer_id"},"maintenance-rules":{"description"},"jobs":{"customer_id","title"},"maintenance-events":{"vehicle_id","service_date"},"expenses":{"description","category","expense_date","net_cents","vat_cents","gross_cents"},"recurring-expenses":{"title","category","frequency","amount_cents","start_date","next_due_date"},"calendar":{"title","event_type","starts_at"},"inventory":{"name"},"work-sessions":{"work_type","started_at"}}[resource]
@@ -69,7 +82,7 @@ def create_resource(resource:str,payload:dict):
         c.execute("BEGIN IMMEDIATE");c.execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",[data[k] for k in cols])
         if table=="inventory_items" and opening:
             c.execute("INSERT INTO stock_movements(id,item_id,movement_type,quantity_delta,unit_cost_cents,reason,job_id,expense_id,invoice_line_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(ident(),i,"opening",opening,int(data.get("purchase_cost_cents",0)),"Opening balance",None,None,None,stamp))
-        c.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",(ident(),None,"create",table,i,None,json.dumps(data,default=str),stamp))
+        c.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",(ident(),user.get("id"),"create",table,i,None,json.dumps(data,default=str),stamp))
         c.commit();return dict(c.execute(f"SELECT * FROM {table} WHERE id=?",(i,)).fetchone())
     except sqlite3.IntegrityError as e:c.rollback();raise HTTPException(422,str(e))
     finally:c.close()
@@ -143,10 +156,10 @@ def stock_movement(item_id:str,payload:dict):
     except sqlite3.IntegrityError as e:c.rollback();raise HTTPException(422,str(e))
     finally:c.close()
 @router.post("/timer/start",dependencies=[Depends(auth)])
-def start_timer(payload:dict):
+def start_timer(payload:dict,user=Depends(auth)):
     if row("SELECT id FROM work_sessions WHERE ended_at IS NULL"):raise HTTPException(409,"A work session is already running")
     payload={**payload,"started_at":now(),"work_type":payload.get("work_type","administration")}
-    return create_resource("work-sessions",payload)
+    return create_resource("work-sessions",payload,user)
 @router.post("/timer/stop",dependencies=[Depends(auth)])
 def stop_timer(payload:dict):
     c=connect()

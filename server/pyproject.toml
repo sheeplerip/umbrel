@@ -3,9 +3,9 @@ requires=["setuptools>=69"]
 build-backend="setuptools.build_meta"
 [project]
 name="knettermans-office"
-version="0.1.0"
+version="0.1.4"
 requires-python=">=3.11"
-dependencies=["fastapi>=0.115,<1","uvicorn[standard]>=0.30,<1","python-multipart>=0.0.9,<1"]
+dependencies=["fastapi>=0.115,<1","uvicorn[standard]>=0.30,<1","python-multipart>=0.0.9,<1","reportlab>=4.2,<5","pypdf>=5,<7","Pillow>=11,<13","pytesseract>=0.3.13,<1","pdf2image>=1.17,<2","openpyxl>=3.1,<4"]
 [project.optional-dependencies]
 test=["pytest>=8,<9","httpx>=0.27,<1"]
 [tool.setuptools.packages.find]

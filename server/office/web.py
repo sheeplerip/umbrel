@@ -1,26 +1,33 @@
 """Umbrel web application and administration dashboard."""
+import asyncio
 from fastapi.responses import HTMLResponse
 from . import main as core
 from .baseline import router as baseline_router, init_schema
-if not core.TOKEN: raise RuntimeError("OFFICE_API_TOKEN must be set; refusing to start without authentication.")
+from .complete import router as complete_router, backup_scheduler
+from .ui import UI
+
+if not core.TOKEN:
+    raise RuntimeError("OFFICE_API_TOKEN must be set; refusing to start without initial setup authentication.")
+
 app=core.app
+app.include_router(complete_router)
 app.include_router(baseline_router)
+_backup_task=None
+
 @app.on_event("startup")
-def initialize_baseline_schema(): init_schema()
+def initialize_office():
+    global _backup_task
+    init_schema()
+    _backup_task=asyncio.create_task(backup_scheduler())
+
+@app.on_event("shutdown")
+async def stop_backup_scheduler():
+    global _backup_task
+    if _backup_task:
+        _backup_task.cancel()
+        try: await _backup_task
+        except asyncio.CancelledError: pass
+
 @app.get("/",response_class=HTMLResponse,include_in_schema=False)
 def home():
- return """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Knetterman's Office</title><style>
-:root{font-family:system-ui,sans-serif;color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#18242d}header{background:#152a38;color:white;padding:22px max(20px,calc((100% - 1180px)/2));display:flex;justify-content:space-between}header h1{margin:0;font-size:1.4rem}.wrap{max-width:1180px;margin:26px auto;padding:0 18px}.login,.panel,.card{background:white;border:1px solid #dce3e8;border-radius:12px;padding:18px}.login{max-width:460px;margin:50px auto}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.grid .card{min-width:0;padding:10px 8px;text-align:center}.grid .muted{font-size:.76rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize}.metric{font-size:1.45rem;font-weight:700;margin:3px 0 0;line-height:1.15}.metric{font-size:2rem;font-weight:700;margin:5px 0}.muted{color:#61717c}input,button{font:inherit;padding:10px;border:1px solid #bdc9d1;border-radius:7px}input{width:100%;margin:6px 0 12px}button{background:#176b87;color:white;border:0;cursor:pointer}nav{display:flex;flex-wrap:nowrap;gap:6px;margin:20px 0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding:2px 0 8px;scrollbar-width:thin}nav button{flex:0 0 auto;padding:8px 10px;font-size:.86rem}nav button{background:#dceaf0;color:#153b4c}nav button.active{background:#176b87;color:white}.hidden{display:none}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:9px;border-bottom:1px solid #e6ecef}@media(max-width:900px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:0 12px}}.notice{background:#fff4d8;padding:12px;border-radius:8px;margin:16px 0}pre{white-space:pre-wrap;word-break:break-word}
-</style></head><body><header><h1>Knetterman's Office</h1><span>Private workshop administration</span></header><main class="wrap">
-<section id="login" class="login"><h2>Sign in</h2><p class="muted">Enter the Umbrel app password.</p><input id="token" type="password" autocomplete="current-password"><button onclick="login()">Continue</button><p id="loginerror"></p></section>
-<section id="app" class="hidden"><div class="notice">Development baseline. Do not yet use this as the sole statutory bookkeeping system; restore, accounting and security tests are still required.</div><div class="grid" id="metrics"></div><nav id="nav"></nav><section class="panel"><h2 id="heading">Overview</h2><p class="muted" id="hint"></p><div id="content"></div></section></section></main>
-<script>
-let token=sessionStorage.getItem('kmo-token')||'';const mods=[['customers','Customers'],['vehicles','Scooters'],['jobs','Repair jobs'],['suppliers','Suppliers'],['expenses','Expenses'],['recurring-expenses','Recurring costs'],['inventory','Inventory'],['work-sessions','Work hours'],['calendar','Calendar'],['maintenance-events','Maintenance']];
-async function api(path,opts={}){let r=await fetch(path,{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...opts.headers}});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||r.statusText);return d}
-async function login(){token=document.getElementById('token').value;try{await api('/api/dashboard');sessionStorage.setItem('kmo-token',token);show()}catch(e){document.getElementById('loginerror').textContent='Could not sign in: '+e.message}}
-async function show(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');let d=await api('/api/dashboard');document.getElementById('metrics').innerHTML=Object.entries(d).map(([k,v])=>'<article class="card"><div class="muted">'+k.replaceAll('_',' ')+'</div><div class="metric">'+v+'</div></article>').join('');document.getElementById('nav').innerHTML=mods.map(([k,n])=>'<button onclick="loadModule(\\''+k+'\\',this)">'+n+'</button>').join('')+'<button onclick="reports()">Reports</button><button onclick="documents()">Documents</button>';loadModule('customers',document.querySelector('nav button'))}
-async function loadModule(key,btn){document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));if(btn)btn.classList.add('active');document.getElementById('heading').textContent=mods.find(x=>x[0]===key)?.[1]||key;let data=await api('/api/'+key);let cols=data.length?Object.keys(data[0]):[];document.getElementById('content').innerHTML=data.length?'<div class="table"><table><thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+cols.map(c=>'<td>'+String(r[c]??'').replaceAll('<','&lt;').slice(0,100)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">No records yet. API create endpoints are available in the documentation.</p>';document.getElementById('hint').textContent='Latest 1,000 records.'}
-async function reports(){document.getElementById('heading').textContent='Reports';let end=new Date().toISOString().slice(0,10),start=end.slice(0,8)+'01';let d=await api('/api/reports/overview?start='+start+'&end='+end);document.getElementById('content').innerHTML='<pre>'+JSON.stringify(d,null,2)+'</pre><p><a href="/docs" target="_blank">API documentation</a></p>'}
-async function documents(){document.getElementById('heading').textContent='Documents';let d=await api('/documents');document.getElementById('content').innerHTML='<pre>'+JSON.stringify(d,null,2)+'</pre>'}
-if(token){document.getElementById('token').value=token;login()}
-</script></body></html>"""
+    return UI

@@ -21,7 +21,7 @@ jobs:
         with:
           images: ghcr.io/sheeplerip/knettermans-office
           tags: |
-            type=raw,value=0.1.3,enable={{is_default_branch}}
+            type=raw,value=0.1.4,enable={{is_default_branch}}
             type=raw,value=edge,enable={{is_default_branch}}
             type=semver,pattern={{version}}
       - name: Set up Docker Buildx

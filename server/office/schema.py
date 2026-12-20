@@ -1,11 +1,13 @@
 """Versioned SQLite schema for Knetterman's Office."""
 import os,sqlite3
 from pathlib import Path
-SCHEMA_VERSION=1
+SCHEMA_VERSION=3
 DDL="""CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','staff','readonly')),active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),token_hash TEXT UNIQUE NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY,username TEXT NOT NULL,attempted_at TEXT NOT NULL,success INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_auth_attempts_username_time ON auth_attempts(username,attempted_at);
 CREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT,before_json TEXT,after_json TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS suppliers(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT,phone TEXT,address TEXT,kvk TEXT,vat_id TEXT,notes TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT,phone TEXT,address TEXT,postal_code TEXT,city TEXT,notes TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -26,6 +28,8 @@ CREATE TABLE IF NOT EXISTS inventory_items(id TEXT PRIMARY KEY,sku TEXT UNIQUE,n
 CREATE TABLE IF NOT EXISTS stock_movements(id TEXT PRIMARY KEY,item_id TEXT NOT NULL REFERENCES inventory_items(id),movement_type TEXT NOT NULL,quantity_delta INTEGER NOT NULL CHECK(quantity_delta<>0),unit_cost_cents INTEGER,reason TEXT,job_id TEXT REFERENCES jobs(id),expense_id TEXT REFERENCES expenses(id),invoice_line_id TEXT REFERENCES invoice_lines(id),occurred_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS work_sessions(id TEXT PRIMARY KEY,customer_id TEXT REFERENCES customers(id),job_id TEXT REFERENCES jobs(id),work_type TEXT NOT NULL,description TEXT,started_at TEXT NOT NULL,ended_at TEXT,break_seconds INTEGER NOT NULL DEFAULT 0,billable INTEGER NOT NULL DEFAULT 1,hourly_rate_cents INTEGER,created_at TEXT NOT NULL,CHECK(ended_at IS NULL OR ended_at>started_at));
 CREATE TABLE IF NOT EXISTS work_breaks(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES work_sessions(id),started_at TEXT NOT NULL,ended_at TEXT,deducted INTEGER NOT NULL DEFAULT 1);
+CREATE TRIGGER IF NOT EXISTS one_active_work_session_insert BEFORE INSERT ON work_sessions WHEN NEW.ended_at IS NULL AND EXISTS(SELECT 1 FROM work_sessions WHERE ended_at IS NULL) BEGIN SELECT RAISE(ABORT,'a work session is already running'); END;
+CREATE TRIGGER IF NOT EXISTS one_active_work_session_update BEFORE UPDATE OF ended_at ON work_sessions WHEN NEW.ended_at IS NULL AND EXISTS(SELECT 1 FROM work_sessions WHERE ended_at IS NULL AND id<>OLD.id) BEGIN SELECT RAISE(ABORT,'a work session is already running'); END;
 CREATE TABLE IF NOT EXISTS calendar_events(id TEXT PRIMARY KEY,title TEXT NOT NULL,event_type TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT,customer_id TEXT REFERENCES customers(id),vehicle_id TEXT REFERENCES vehicles(id),job_id TEXT REFERENCES jobs(id),invoice_id TEXT REFERENCES invoices(id),notes TEXT,reminder_minutes INTEGER,completed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,original_name TEXT NOT NULL,stored_name TEXT NOT NULL UNIQUE,mime_type TEXT NOT NULL,size_bytes INTEGER NOT NULL,sha256 TEXT NOT NULL,document_type TEXT NOT NULL DEFAULT 'other',supplier_id TEXT REFERENCES suppliers(id),expense_id TEXT REFERENCES expenses(id),invoice_id TEXT REFERENCES invoices(id),ocr_status TEXT NOT NULL DEFAULT 'pending',ocr_json TEXT,created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_vehicles_customer ON vehicles(customer_id);
