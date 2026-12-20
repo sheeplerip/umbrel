@@ -7,11 +7,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml .
 COPY office ./office
+COPY entrypoint.py /usr/local/bin/office-entrypoint.py
 RUN pip install --no-cache-dir . \
-    && useradd --uid 10001 --create-home office \
+    && groupadd --gid 10001 office \
+    && useradd --uid 10001 --gid 10001 --create-home office \
     && mkdir -p /data/documents /data/backups \
-    && chown -R office:office /data
+    && chown -R 10001:10001 /data
 
-USER 10001:10001
 EXPOSE 8000
+ENTRYPOINT ["python", "/usr/local/bin/office-entrypoint.py"]
 CMD ["uvicorn", "office.web:app", "--host", "0.0.0.0", "--port", "8000"]
