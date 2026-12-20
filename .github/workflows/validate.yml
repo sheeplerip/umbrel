@@ -17,11 +17,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install validation dependency
-        run: python -m pip install --disable-pip-version-check pyyaml
+      - name: Install validation dependencies
+        run: python -m pip install --disable-pip-version-check pyyaml pytest fastapi "uvicorn[standard]" python-multipart
       - name: Validate Community App Store structure and manifests
         run: python scripts/validate_umbrel_store.py
       - name: Compile Python sources
         run: python -m compileall -q server/office
+      - name: Test business schema invariants
+        working-directory: server
+        run: python -m pytest -q
       - name: Build server image (no push)
         run: docker build -t knettermans-office:ci ./server
