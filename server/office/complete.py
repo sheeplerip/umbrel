@@ -294,6 +294,39 @@ def export_all():
     buf.seek(0)
     return StreamingResponse(buf,media_type="application/zip",headers={"Content-Disposition":'attachment; filename="knettermans-office-export.zip"'})
 
+@router.get("/exports/full.xlsx",dependencies=[Depends(auth)])
+def export_xlsx():
+    from openpyxl import Workbook
+    tables=["settings","suppliers","customers","vehicles","maintenance_rules","maintenance_events","jobs","job_notes","expenses","recurring_expenses","invoices","invoice_lines","credit_notes","payments","payment_allocations","inventory_items","stock_movements","work_sessions","work_breaks","calendar_events","documents"]
+    c=connect();buf=io.BytesIO();wb=Workbook(write_only=True)
+    try:
+        for table in tables:
+            ws=wb.create_sheet(title=table[:31])
+            rows=c.execute(f"SELECT * FROM {table}").fetchall()
+            if rows:
+                ws.append(list(rows[0].keys()))
+                for row in rows:ws.append([v.isoformat() if hasattr(v,"isoformat") else v for v in tuple(row)])
+        wb.save(buf)
+    finally:c.close()
+    buf.seek(0)
+    return StreamingResponse(buf,media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",headers={"Content-Disposition":'attachment; filename="knettermans-office-export.xlsx"'})
+
+@router.get("/reports/summary.txt",dependencies=[Depends(auth)])
+def summary_txt(start:date,end:date):
+    if end<start:raise HTTPException(422,"Invalid date range")
+    c=connect()
+    try:
+        q=lambda sql:int(c.execute(sql,(start.isoformat(),end.isoformat())).fetchone()[0] or 0)
+        invoiced=q("SELECT SUM(gross_cents) FROM invoices WHERE issue_date BETWEEN ? AND ? AND status IN ('issued','part_paid','paid')")
+        expenses=q("SELECT SUM(gross_cents) FROM expenses WHERE expense_date BETWEEN ? AND ?")
+        received=q("SELECT SUM(amount_cents) FROM payments WHERE payment_date BETWEEN ? AND ?")
+    finally:c.close()
+    body=(f"Knetterman's Office — Period summary\\n{start} to {end}\\n"
+          f"Issued invoice gross: EUR {invoiced/100:.2f}\\nExpenses gross: EUR {expenses/100:.2f}\\n"
+          f"Payments received: EUR {received/100:.2f}\\nIssued invoices less expenses: EUR {(invoiced-expenses)/100:.2f}\\n"
+          "Invoice issue date, expense date and payment date are separate bases. Operational report, not a tax return.\\n")
+    return StreamingResponse(iter([body]),media_type="text/plain; charset=utf-8",headers={"Content-Disposition":'attachment; filename="office-summary.txt"'})
+
 @router.get("/reports/summary.pdf",dependencies=[Depends(auth)])
 def summary_pdf(start:date,end:date):
     if end<start:raise HTTPException(422,"Invalid date range")
