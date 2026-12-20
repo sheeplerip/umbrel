@@ -292,12 +292,21 @@ def export_all():
     c=connect();buf=io.BytesIO();manifest=[]
     try:
         with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
-            for t in tables:
-                b=csv_table(c,t);name="csv/"+t+".csv";z.writestr(name,b);manifest.append({"path":name,"sha256":hashlib.sha256(b).hexdigest()})
-            for r in c.execute("SELECT * FROM documents"):
+            for table in tables:
+                csv_bytes=csv_table(c,table);csv_name="csv/"+table+".csv"
+                z.writestr(csv_name,csv_bytes);manifest.append({"path":csv_name,"sha256":hashlib.sha256(csv_bytes).hexdigest()})
+                records=[dict(r) for r in c.execute(f"SELECT * FROM {table}").fetchall()]
+                json_bytes=json.dumps(records,ensure_ascii=False,default=str).encode("utf-8")
+                json_name="json/"+table+".json";z.writestr(json_name,json_bytes)
+                manifest.append({"path":json_name,"sha256":hashlib.sha256(json_bytes).hexdigest()})
+            for r in c.execute("SELECT * FROM documents").fetchall():
                 p=DOCS/r["stored_name"]
                 if p.is_file():
                     name="documents/"+r["stored_name"];z.write(p,name);manifest.append({"path":name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+            issued=[dict(r) for r in c.execute("SELECT id FROM invoices WHERE status<>'draft'").fetchall()]
+            for inv in issued:
+                p=invoice_file(inv["id"]);name="invoice-pdfs/"+p.name;z.write(p,name)
+                manifest.append({"path":name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
             z.writestr("manifest.json",json.dumps({"created_at":now(),"format":"kmo-export-v1","files":manifest},indent=2))
     finally:c.close()
     buf.seek(0)
