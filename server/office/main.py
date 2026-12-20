@@ -113,7 +113,7 @@ def draft(x:Invoice):
  with db() as c:
   if not c.execute("SELECT 1 FROM customers WHERE id=?",(x.customer_id,)).fetchone():raise HTTPException(404,"Customer not found")
   if x.job_id and not c.execute("SELECT 1 FROM jobs WHERE id=? AND customer_id=?",(x.job_id,x.customer_id)).fetchone():raise HTTPException(422,"Job/customer mismatch")
-  c.execute("INSERT INTO invoices VALUES(?,?,?,'draft',NULL,NULL,?,?,?,?,?,?,?,NULL)",(i,x.customer_id,x.job_id,x.due_date.isoformat() if x.due_date else None,x.service_date.isoformat() if x.service_date else None,total,vat,total+vat,x.notes,ts()))
+  c.execute("INSERT INTO invoices(id,customer_id,job_id,status,number,issue_date,due_date,service_date,net_cents,vat_cents,gross_cents,notes,created_at,issued_at) VALUES(?,?,?,'draft',NULL,NULL,?,?,?,?,?,?,?,NULL)",(i,x.customer_id,x.job_id,x.due_date.isoformat() if x.due_date else None,x.service_date.isoformat() if x.service_date else None,total,vat,total+vat,x.notes,ts()))
   c.executemany("INSERT INTO invoice_lines(id,invoice_id,description,quantity,unit_price_cents,vat_rate,net_cents,vat_cents) VALUES(?,?,?,?,?,?,?,?)",prepared)
   return detail(c,i)
 @app.post("/invoices/{i}/issue",dependencies=[Depends(auth)])
@@ -153,7 +153,7 @@ def work(x:Session):
 def item(x:Item):
  i=str(uuid4())
  with db() as c:
-  c.execute("INSERT INTO inventory_items(id,sku,name,category,condition,quantity,purchase_cost_cents,sale_price_cents,location,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.sku,x.name,x.category,x.condition,x.quantity,cents(x.purchase_cost),cents(x.sale_price),x.location,x.notes,ts()))
+  c.execute("INSERT INTO inventory_items(id,sku,name,category,condition,quantity,purchase_cost_cents,sale_price_cents,location,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.sku,x.name,x.category,x.condition,0,cents(x.purchase_cost),cents(x.sale_price),x.location,x.notes,ts()))
   if x.quantity:c.execute("INSERT INTO stock_movements(id,item_id,movement_type,quantity_delta,unit_cost_cents,reason,job_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(str(uuid4()),i,"opening",x.quantity,cents(x.purchase_cost),"Opening stock",None,ts()))
   return dict(c.execute("SELECT * FROM inventory_items WHERE id=?",(i,)).fetchone())
 @app.post("/inventory/items/{i}/movements",dependencies=[Depends(auth)])
