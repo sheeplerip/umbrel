@@ -132,7 +132,9 @@ def edit_user(uid:str,payload:dict,user=Depends(owner)):
         if payload.get("active") is False and uid==user["id"]: raise HTTPException(409,"Cannot deactivate your own account")
         if "role" in payload:c.execute("UPDATE users SET role=? WHERE id=?",(payload["role"],uid))
         if "active" in payload:c.execute("UPDATE users SET active=? WHERE id=?",(int(bool(payload["active"])),uid))
-        if "password" in payload:\n            c.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(payload["password"]),uid))\n            c.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
+        if "password" in payload:
+            c.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(payload["password"]),uid))
+            c.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
         if payload.get("active") is False:c.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
         audit(c,user,"update","users",uid,before,payload)
         return {"updated":True}
