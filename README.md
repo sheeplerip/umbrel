@@ -1,33 +1,50 @@
 # Knetterman's Office
 
-Local-first administration for a Dutch scooter repair, maintenance and used-parts business.
+Knetterman's Office is a private administration project for a Dutch scooter repair, maintenance and used-parts business.
 
-## Initial development foundation
+## Umbrel Community App Store
 
-This PR establishes the server-side business records and workflow contracts before dashboard polish. The Umbrel host is the source of truth; Android and the desktop PWA use the same API. Never share the SQLite file over the network.
+This repository is structured as the **Knetterman App Store**. Add this repository in umbrelOS under **Settings → App Stores → Add repository**:
 
-Included: FastAPI + SQLite API; customers, vehicles, repair jobs, expenses, invoices and invoice lines, payments, work sessions, inventory and stock movements, source-document archive with SHA-256 duplicate detection, backup archive and CSV expense export.
+`https://github.com/sheeplerip/umbrel`
 
-### Important accounting invariants
+The app ID is `knetterman-office`. Its Umbrel listing and Compose deployment are in `knetterman-office/`.
 
-- Invoice drafts have no number. A number is assigned only when issued, within a SQLite `BEGIN IMMEDIATE` transaction.
-- Issued invoices are immutable through the API. Do not edit or delete them; implement corrections as linked credit/cancellation records in a subsequent accounting slice.
-- Amounts are stored as integer euro cents; quantities and VAT rates are decimal strings.
-- VAT registration and KOR status are not assumed. VAT is configurable and this foundation is not a tax filing system.
-- Original uploaded documents are retained independently of extracted/structured fields.
-- Backup uses SQLite's online backup API and packages the database and original documents with SHA-256 checksums. Download an off-host copy and test restore before relying on it.
+### Container publishing
 
-## Local development
+GitHub Actions builds the server image from `server/Dockerfile` and publishes it to GitHub Container Registry (GHCR) when `main` changes. The first published package may be private by default. Before installing on Umbrel, open the package settings for `knettermans-office` in GitHub and set package visibility to **Public**, so the Umbrel host can pull it without GitHub credentials.
 
+The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.0`.
+
+## Important: development preview only
+
+The Community Store packaging is an installation/deployment milestone, **not a declaration that the business software is production-ready**. Do not enter real invoices, receipts, customer records or other live business data yet.
+
+The current API foundation still needs database/transaction fixes, automated functional tests, formal schema migrations, full authentication and user management, invoice PDF snapshots, Dutch VAT/accounting validation, secure backup and tested restore, and Android/desktop synchronization. The Android project is an early starter, not a connected client.
+
+## Architecture direction
+
+- Umbrel server is the authoritative data store and API.
+- Android and desktop browser clients communicate with the API; they never share or open the SQLite database file directly.
+- Remote access is intended to remain private through Tailscale. Do not port-forward the service to the public internet.
+- Original documents must remain available alongside reviewed structured data.
+- Issued invoice numbers are allocated server-side; issued invoices must not be edited or renumbered.
+
+## Development
+
+Server:
 ```bash
 cd server
 python -m venv .venv
+# Activate the virtual environment, then:
 pip install -e .
-uvicorn office.main:app --reload
+OFFICE_API_TOKEN="use-a-long-random-secret" uvicorn office.web:app --reload
 ```
 
-Set `OFFICE_DATA_DIR`, `OFFICE_DB_PATH` and a long random `OFFICE_API_TOKEN`. Do not expose the API publicly. Restrict access to a private Tailscale network and use a strong app credential.
+Validate store packaging:
+```bash
+python -m pip install pyyaml
+python scripts/validate_umbrel_store.py
+```
 
-## Status
-
-This is an initial development foundation, not a finished production accounting product. Before live use, add formal schema migrations, audited credit notes, role-based user management, VAT period controls, encrypted scheduled off-host backups, restore tests, and full invoice/report workflows. Verify Dutch statutory requirements with current Belastingdienst guidance or an accountant.
+See `docs/DATA_MODEL.md` and `docs/SECURITY_AND_BACKUPS.md` for current design constraints and outstanding work.
