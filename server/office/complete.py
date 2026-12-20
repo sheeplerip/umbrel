@@ -136,6 +136,8 @@ def edit_user(uid:str,payload:dict,user=Depends(owner)):
         u=c.execute("SELECT * FROM users WHERE id=?",(uid,)).fetchone()
         if not u: raise HTTPException(404,"User not found")
         before={"username":u["username"],"role":u["role"],"active":u["active"]}
+        removing_owner=u["role"]=="owner" and (payload.get("role") not in (None,"owner") or payload.get("active") is False)
+        if removing_owner and c.execute("SELECT count(*) FROM users WHERE role='owner' AND active=1").fetchone()[0]<=1: raise HTTPException(409,"At least one active owner account must remain")
         if payload.get("active") is False and uid==user["id"]: raise HTTPException(409,"Cannot deactivate your own account")
         if "role" in payload:c.execute("UPDATE users SET role=? WHERE id=?",(payload["role"],uid))
         if "active" in payload:c.execute("UPDATE users SET active=? WHERE id=?",(int(bool(payload["active"])),uid))
