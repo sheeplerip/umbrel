@@ -8,7 +8,7 @@ router=APIRouter(prefix="/api")
 def now(): return datetime.now(timezone.utc).isoformat()
 def ident(): return str(uuid.uuid4())
 def money(v): return int((Decimal(str(v))*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-def auth(authorization:str|None=Header(default=None),request:Request=None):
+def auth(request:Request,authorization:str|None=Header(default=None)):
     bearer=(authorization or "").removeprefix("Bearer ").strip()
     if not bearer: raise HTTPException(401,"Authentication required")
     c=connect()
