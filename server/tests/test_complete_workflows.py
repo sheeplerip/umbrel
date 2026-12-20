@@ -9,7 +9,8 @@ def test_owner_setup_login_and_session_auth(tmp_path, monkeypatch):
     c=connect();migrate(c);c.close()
     result=complete.setup(complete.Setup(username="owner",password="correct horse battery staple"),"Bearer bootstrap-secret")
     assert result["created"] is True
-    login=complete.login(complete.Login(username="owner",password="correct horse battery staple"))
+    request=Request({"type":"http","method":"POST","path":"/api/auth/login","headers":[],"query_string":b"","server":("test",80),"client":("test",1),"scheme":"http"})
+    login=complete.login(complete.Login(username="owner",password="correct horse battery staple"),request)
     assert login["token_type"]=="bearer"
     request=Request({"type":"http","method":"GET","path":"/api/dashboard","headers":[],"query_string":b"","server":("test",80),"client":("test",1),"scheme":"http"})
     principal=baseline.auth(request,"Bearer "+login["access_token"])
