@@ -19,7 +19,13 @@ def db():
  c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=30000"); c.execute("PRAGMA journal_mode=WAL")
  return c
 def auth(authorization:str|None=Header(default=None)):
- if TOKEN and authorization!=f"Bearer {TOKEN}": raise HTTPException(401,"Invalid bearer token")
+ if not TOKEN or authorization!=f"Bearer {TOKEN}": raise HTTPException(401,"Invalid bearer token")
+ c=db()
+ try:
+  try: configured=c.execute("SELECT count(*) FROM users").fetchone()[0]
+  except sqlite3.OperationalError: configured=0
+  if configured: raise HTTPException(401,"Use your individual Office account session")
+ finally:c.close()
 def ts(): return datetime.now(timezone.utc).isoformat()
 def cents(v): return int((Decimal(str(v))*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
 def init():
