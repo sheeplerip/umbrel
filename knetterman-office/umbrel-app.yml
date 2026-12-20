@@ -1,0 +1,27 @@
+manifestVersion: 1
+id: knetterman-office
+name: "Knetterman's Office"
+tagline: Private business administration for a scooter workshop
+icon: https://raw.githubusercontent.com/sheeplerip/umbrel/main/knetterman-office/icon.jpg
+category: Finance
+version: "0.1.0"
+port: 8000
+description: >-
+  Development preview of Knetterman's Office. A private server foundation
+  for customers, scooters, repair jobs, invoices, expenses, documents,
+  work sessions and used-parts inventory. Not yet suitable for live
+  bookkeeping or production business records.
+developer: Knetterman
+website: https://github.com/sheeplerip/umbrel
+submitter: Knetterman
+submission: https://github.com/sheeplerip/umbrel
+repo: https://github.com/sheeplerip/umbrel
+support: https://github.com/sheeplerip/umbrel/issues
+releaseNotes: >-
+  First Umbrel Community App Store packaging preview. Backend workflows
+  and Android synchronization remain under development; do not enter
+  real accounting records yet.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
