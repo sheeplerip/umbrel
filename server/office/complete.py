@@ -348,6 +348,13 @@ def backups():
 def create_backup():
     p=make_backup();return {"filename":p.name,"size_bytes":p.stat().st_size,"verification":verify_backup(p)}
 
+@router.get("/admin/backups/{filename}/download",dependencies=[Depends(owner)])
+def download_backup(filename:str):
+    if Path(filename).name!=filename or not filename.endswith(".zip"):raise HTTPException(400,"Invalid filename")
+    p=BACKUPS/filename
+    if not p.is_file():raise HTTPException(404,"Backup not found")
+    return StreamingResponse(p.open("rb"),media_type="application/zip",headers={"Content-Disposition":"attachment; filename="+p.name})
+
 @router.post("/admin/backups/{filename}/verify",dependencies=[Depends(owner)])
 def verify_one(filename:str):
     if Path(filename).name!=filename or not filename.endswith(".zip"):raise HTTPException(400,"Invalid filename")
@@ -374,7 +381,7 @@ def restore(filename:str,payload:dict,user=Depends(owner)):
         src=sqlite3.connect(dbfile);dst=connect()
         try:src.backup(dst)
         finally:dst.close();src.close()
-        replacement=stage/"documents";old=DATA/("documents-old-"+uuid4().hex)
+        replacement=stage/"documents";replacement.mkdir(parents=True,exist_ok=True);old=DATA/("documents-old-"+uuid4().hex)
         if DOCS.exists():os.replace(DOCS,old)
         os.replace(replacement,DOCS);shutil.rmtree(old,ignore_errors=True)
         c=connect()
