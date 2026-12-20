@@ -17,3 +17,27 @@ def test_stock_ledger_is_append_only(tmp_path):
  try:c.execute("DELETE FROM stock_movements WHERE id='m1'");assert False
  except sqlite3.IntegrityError:pass
  c.close()
+
+
+def test_migrate_legacy_two_column_settings_table(tmp_path):
+    db = tmp_path / "legacy.sqlite"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    c.execute("INSERT INTO settings(key,value) VALUES('business_name','Old workshop')")
+    c.commit()
+    c.close()
+
+    c = connect(db)
+    migrate(c)
+    columns = {r[1] for r in c.execute("PRAGMA table_info(settings)")}
+    assert {"key", "value", "updated_at"} <= columns
+    assert c.execute("SELECT value FROM settings WHERE key='business_name'").fetchone()[0] == "Old workshop"
+    assert c.execute("SELECT value FROM settings WHERE key='invoice_prefix'").fetchone()[0] == "KMO"
+    assert c.execute("SELECT count(*) FROM settings").fetchone()[0] >= 8
+    c.close()
+
+    # Startup migrations must be safe to run repeatedly.
+    c = connect(db)
+    migrate(c)
+    assert c.execute("SELECT value FROM settings WHERE key='business_name'").fetchone()[0] == "Old workshop"
+    c.close()
