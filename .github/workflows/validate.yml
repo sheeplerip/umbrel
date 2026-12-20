@@ -23,6 +23,18 @@ jobs:
         run: python scripts/validate_umbrel_store.py
       - name: Compile Python sources
         run: python -m compileall -q server/office
+      - name: Import FastAPI application and register routes
+        env:
+          OFFICE_API_TOKEN: ci-bootstrap-token
+          OFFICE_DATA_DIR: /tmp/knettermans-office-ci
+          PYTHONPATH: server
+        run: python -c "from office.web import app; print(f'Registered {len(app.routes)} routes')"
+      - name: Validate embedded dashboard JavaScript
+        env:
+          PYTHONPATH: server
+        run: |
+          python -c "from office.ui import UI; import re; open('/tmp/kmo-ui.js','w').write('\\n'.join(re.findall(r'<script>(.*?)</script>', UI, re.S)))"
+          node --check /tmp/kmo-ui.js
       - name: Test business schema invariants
         working-directory: server
         run: python -m pytest -q
