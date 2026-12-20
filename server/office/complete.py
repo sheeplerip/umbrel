@@ -11,6 +11,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from xml.sax.saxutils import escape
 from .schema import connect
 from .baseline import auth, RESOURCES, now, ident
 
@@ -262,8 +263,8 @@ def invoice_file(iid):
         customer=snap.get("customer",{});lines=snap.get("lines") or [dict(x) for x in c.execute("SELECT * FROM invoice_lines WHERE invoice_id=?",(iid,))]
     finally:c.close()
     DOCS.mkdir(parents=True,exist_ok=True);p=DOCS/f"invoice-{iid}.pdf";styles=getSampleStyleSheet()
-    story=[Paragraph("Knetterman's Office",styles["Title"]),Paragraph("Invoice "+str(data.get("number","")),styles["Heading2"]),
-      Paragraph("Customer: "+str(customer.get("name",""))+"<br/>"+str(customer.get("address",""))+"<br/>"+str(customer.get("postal_code",""))+" "+str(customer.get("city","")),styles["BodyText"]),Spacer(1,12)]
+    story=[Paragraph("Knetterman's Office",styles["Title"]),Paragraph("Invoice "+escape(str(data.get("number",""))),styles["Heading2"]),
+      Paragraph("Customer: "+escape(str(customer.get("name","")))+"<br/>"+escape(str(customer.get("address","")))+"<br/>"+escape(str(customer.get("postal_code","")))+" "+escape(str(customer.get("city",""))),styles["BodyText"]),Spacer(1,12)]
     rows=[["Description","Qty","Unit price","VAT","Net","VAT amount"]]
     for x in lines:rows.append([str(x.get("description","")),str(x.get("quantity","")),f"€{int(x.get('unit_price_cents',0))/100:.2f}",str(x.get("vat_rate",""))+"%",f"€{int(x.get('net_cents',0))/100:.2f}",f"€{int(x.get('vat_cents',0))/100:.2f}"])
     t=Table(rows,repeatRows=1,colWidths=[190,35,65,40,55,60]);t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#dceaf0")),("GRID",(0,0),(-1,-1),.4,colors.grey),("FONTSIZE",(0,0),(-1,-1),8)]))
