@@ -71,7 +71,7 @@ def health(): return {"status":"ok","service":"knettermans-office"}
 def add_customer(x:Customer):
  i=str(uuid4())
  with db() as c:
-  c.execute("INSERT INTO customers VALUES(?,?,?,?,?,?,?,?,?)",(i,x.name,x.email,x.phone,x.address,x.postal_code,x.city,x.notes,ts()))
+  c.execute("INSERT INTO customers(id,name,email,phone,address,postal_code,city,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(i,x.name,x.email,x.phone,x.address,x.postal_code,x.city,x.notes,ts(),ts()))
   return dict(c.execute("SELECT * FROM customers WHERE id=?",(i,)).fetchone())
 @app.get("/customers",dependencies=[Depends(auth)])
 def customers():
@@ -81,7 +81,7 @@ def add_vehicle(x:Vehicle):
  i=str(uuid4())
  with db() as c:
   if not c.execute("SELECT 1 FROM customers WHERE id=?",(x.customer_id,)).fetchone():raise HTTPException(404,"Customer not found")
-  c.execute("INSERT INTO vehicles VALUES(?,?,?,?,?,?,?,?,?,?)",(i,x.customer_id,x.make,x.model,x.registration,x.frame_number,x.engine_number,x.mileage,x.notes,ts()))
+  c.execute("INSERT INTO vehicles(id,customer_id,make,model,registration,frame_number,engine_number,mileage,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(i,x.customer_id,x.make,x.model,x.registration,x.frame_number,x.engine_number,x.mileage,x.notes,ts()))
   return dict(c.execute("SELECT * FROM vehicles WHERE id=?",(i,)).fetchone())
 @app.post("/jobs",dependencies=[Depends(auth)])
 def add_job(x:Job):
@@ -89,14 +89,14 @@ def add_job(x:Job):
  with db() as c:
   if not c.execute("SELECT 1 FROM customers WHERE id=?",(x.customer_id,)).fetchone():raise HTTPException(404,"Customer not found")
   if x.vehicle_id and not c.execute("SELECT 1 FROM vehicles WHERE id=? AND customer_id=?",(x.vehicle_id,x.customer_id)).fetchone():raise HTTPException(422,"Vehicle/customer mismatch")
-  c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,'open',?,NULL)",(i,x.customer_id,x.vehicle_id,x.title,x.description,x.opened_on.isoformat()))
+  c.execute("INSERT INTO jobs(id,customer_id,vehicle_id,title,description,status,opened_on,closed_on,created_at,updated_at) VALUES(?,?,?,?,?,'open',?,NULL,?,?)",(i,x.customer_id,x.vehicle_id,x.title,x.description,x.opened_on.isoformat(),ts(),ts()))
   return dict(c.execute("SELECT * FROM jobs WHERE id=?",(i,)).fetchone())
 @app.post("/expenses",dependencies=[Depends(auth)])
 def add_expense(x:Expense):
  i=str(uuid4()); n=cents(x.net); v=cents(x.vat)
  with db() as c:
   if x.document_id and not c.execute("SELECT 1 FROM documents WHERE id=?",(x.document_id,)).fetchone():raise HTTPException(404,"Document not found")
-  c.execute("INSERT INTO expenses VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(i,x.supplier,x.description,x.category,x.expense_date.isoformat(),n,v,n+v,x.payment_method,x.document_id,x.notes,ts()))
+  c.execute("INSERT INTO expenses(supplier,description,category,expense_date,net_cents,vat_cents,gross_cents,payment_method,document_id,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.supplier,x.description,x.category,x.expense_date.isoformat(),n,v,n+v,x.payment_method,x.document_id,x.notes,ts()))
   return dict(c.execute("SELECT * FROM expenses WHERE id=?",(i,)).fetchone())
 def detail(c,i):
  r=c.execute("SELECT * FROM invoices WHERE id=?",(i,)).fetchone()
@@ -114,7 +114,7 @@ def draft(x:Invoice):
   if not c.execute("SELECT 1 FROM customers WHERE id=?",(x.customer_id,)).fetchone():raise HTTPException(404,"Customer not found")
   if x.job_id and not c.execute("SELECT 1 FROM jobs WHERE id=? AND customer_id=?",(x.job_id,x.customer_id)).fetchone():raise HTTPException(422,"Job/customer mismatch")
   c.execute("INSERT INTO invoices VALUES(?,?,?,'draft',NULL,NULL,?,?,?,?,?,?,?,NULL)",(i,x.customer_id,x.job_id,x.due_date.isoformat() if x.due_date else None,x.service_date.isoformat() if x.service_date else None,total,vat,total+vat,x.notes,ts()))
-  c.executemany("INSERT INTO invoice_lines VALUES(?,?,?,?,?,?,?,?)",prepared)
+  c.executemany("INSERT INTO invoice_lines(id,invoice_id,description,quantity,unit_price_cents,vat_rate,net_cents,vat_cents) VALUES(?,?,?,?,?,?,?,?)",prepared)
   return detail(c,i)
 @app.post("/invoices/{i}/issue",dependencies=[Depends(auth)])
 def issue(i:str):
@@ -147,14 +147,14 @@ def work(x:Session):
  if x.ended_at and x.ended_at<=x.started_at:raise HTTPException(422,"End must follow start")
  i=str(uuid4())
  with db() as c:
-  c.execute("INSERT INTO work_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.customer_id,x.job_id,x.work_type,x.description,x.started_at.isoformat(),x.ended_at.isoformat() if x.ended_at else None,x.break_seconds,int(x.billable),cents(x.hourly_rate) if x.hourly_rate is not None else None))
+  c.execute("INSERT INTO work_sessions(id,customer_id,job_id,work_type,description,started_at,ended_at,break_seconds,billable,hourly_rate_cents) VALUES(?,?,?,?,?,?,?,?,?,?)",(i,x.customer_id,x.job_id,x.work_type,x.description,x.started_at.isoformat(),x.ended_at.isoformat() if x.ended_at else None,x.break_seconds,int(x.billable),cents(x.hourly_rate) if x.hourly_rate is not None else None))
   return dict(c.execute("SELECT * FROM work_sessions WHERE id=?",(i,)).fetchone())
 @app.post("/inventory/items",dependencies=[Depends(auth)])
 def item(x:Item):
  i=str(uuid4())
  with db() as c:
-  c.execute("INSERT INTO inventory_items VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.sku,x.name,x.category,x.condition,x.quantity,cents(x.purchase_cost),cents(x.sale_price),x.location,x.notes,ts()))
-  if x.quantity:c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?,?)",(str(uuid4()),i,"opening",x.quantity,cents(x.purchase_cost),"Opening stock",None,ts()))
+  c.execute("INSERT INTO inventory_items(id,sku,name,category,condition,quantity,purchase_cost_cents,sale_price_cents,location,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(i,x.sku,x.name,x.category,x.condition,x.quantity,cents(x.purchase_cost),cents(x.sale_price),x.location,x.notes,ts()))
+  if x.quantity:c.execute("INSERT INTO stock_movements(id,item_id,movement_type,quantity_delta,unit_cost_cents,reason,job_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)",(str(uuid4()),i,"opening",x.quantity,cents(x.purchase_cost),"Opening stock",None,ts()))
   return dict(c.execute("SELECT * FROM inventory_items WHERE id=?",(i,)).fetchone())
 @app.post("/inventory/items/{i}/movements",dependencies=[Depends(auth)])
 def movement(i:str,x:Movement):
@@ -176,7 +176,7 @@ async def upload(file:UploadFile=File(...)):
   if old:return {"duplicate":True,"document":dict(old)}
   i=str(uuid4());stored=i+Path(name).suffix[:12].lower();tmp=DOCS/("."+stored+".tmp");dest=DOCS/stored
   tmp.write_bytes(data);os.replace(tmp,dest)
-  try:c.execute("INSERT INTO documents VALUES(?,?,?,?,?,?,?)",(i,name,stored,file.content_type or "application/octet-stream",len(data),digest,ts()))
+  try:c.execute("INSERT INTO documents(id,original_name,stored_name,mime_type,size_bytes,sha256,created_at) VALUES(?,?,?,?,?,?,?)",(i,name,stored,file.content_type or "application/octet-stream",len(data),digest,ts()))
   except Exception:dest.unlink(missing_ok=True);raise
   return {"duplicate":False,"document":dict(c.execute("SELECT * FROM documents WHERE id=?",(i,)).fetchone())}
 @app.get("/documents",dependencies=[Depends(auth)])
