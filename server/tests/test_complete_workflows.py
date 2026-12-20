@@ -60,3 +60,17 @@ def test_restore_creates_safety_backup_and_restores_database(tmp_path, monkeypat
     c.close()
     assert (complete.DOCS/"original.txt").read_text()=="original document"
     assert (complete.BACKUPS/result["pre_restore_backup"]).is_file()
+
+def test_only_one_active_work_timer_can_exist(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setenv("OFFICE_DATA_DIR",str(tmp_path))
+    c=connect();migrate(c)
+    c.execute("INSERT INTO work_sessions(id,work_type,started_at,break_seconds,billable,created_at) VALUES('timer-1','repair','2026-12-20T10:00:00+00:00',0,1,'now')")
+    try:
+        c.execute("INSERT INTO work_sessions(id,work_type,started_at,break_seconds,billable,created_at) VALUES('timer-2','repair','2026-12-20T10:01:00+00:00',0,1,'now')")
+        assert False, "second active timer should be rejected"
+    except sqlite3.IntegrityError:
+        pass
+    c.execute("UPDATE work_sessions SET ended_at='2026-12-20T11:00:00+00:00' WHERE id='timer-1'")
+    c.execute("INSERT INTO work_sessions(id,work_type,started_at,break_seconds,billable,created_at) VALUES('timer-2','repair','2026-12-20T11:01:00+00:00',0,1,'now')")
+    c.close()
