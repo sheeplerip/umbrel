@@ -128,7 +128,7 @@ def edit_user(uid:str,payload:dict,user=Depends(owner)):
         if payload.get("active") is False and uid==user["id"]: raise HTTPException(409,"Cannot deactivate your own account")
         if "role" in payload:c.execute("UPDATE users SET role=? WHERE id=?",(payload["role"],uid))
         if "active" in payload:c.execute("UPDATE users SET active=? WHERE id=?",(int(bool(payload["active"])),uid))
-        if "password" in payload:c.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(payload["password"]),uid))
+        if "password" in payload:\n            c.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(payload["password"]),uid))\n            c.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
         if payload.get("active") is False:c.execute("DELETE FROM sessions WHERE user_id=?",(uid,))
         audit(c,user,"update","users",uid,before,payload)
         return {"updated":True}
@@ -191,6 +191,23 @@ async def upload_document(file:UploadFile=File(...),document_type:str="other",us
         return {"duplicate":False,"document":dict(c.execute("SELECT * FROM documents WHERE id=?",(did,)).fetchone())}
     finally:c.close()
 
+@router.get("/invoices",dependencies=[Depends(auth)])
+def list_invoices():
+    c=connect()
+    try:
+        return [dict(r) for r in c.execute("SELECT i.*,c.name AS customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id ORDER BY i.created_at DESC LIMIT 1000")]
+    finally:c.close()
+
+@router.get("/reports/expenses.csv",dependencies=[Depends(auth)])
+def expenses_csv(start:date,end:date):
+    if end<start:raise HTTPException(422,"Invalid date range")
+    c=connect()
+    try:
+        rows=c.execute("SELECT expense_date,supplier_name,description,category,net_cents,vat_cents,gross_cents,payment_method,payment_status FROM expenses WHERE expense_date BETWEEN ? AND ? ORDER BY expense_date",(start.isoformat(),end.isoformat())).fetchall()
+        out=io.StringIO();w=csv.writer(out);w.writerow(["date","supplier","description","category","net_cents","vat_cents","gross_cents","payment_method","payment_status"]);w.writerows([tuple(r) for r in rows])
+        return StreamingResponse(iter([out.getvalue()]),media_type="text/csv",headers={"Content-Disposition":'attachment; filename="expenses.csv"'})
+    finally:c.close()
+
 @router.get("/documents",dependencies=[Depends(auth)])
 def documents():
     c=connect()
@@ -221,7 +238,7 @@ def invoice_file(iid):
         inv=c.execute("SELECT * FROM invoices WHERE id=?",(iid,)).fetchone()
         if not inv:raise HTTPException(404,"Invoice not found")
         if inv["status"]=="draft":raise HTTPException(409,"Issue invoice before creating PDF")
-        snap=json.loads(inv["snapshot_json"] or "{}");data=snap.get("invoice",dict(inv))
+        snap=json.loads(inv["snapshot_json"] or "{}");data=dict(inv)
         customer=snap.get("customer",{});lines=snap.get("lines") or [dict(x) for x in c.execute("SELECT * FROM invoice_lines WHERE invoice_id=?",(iid,))]
     finally:c.close()
     DOCS.mkdir(parents=True,exist_ok=True);p=DOCS/f"invoice-{iid}.pdf";styles=getSampleStyleSheet()
