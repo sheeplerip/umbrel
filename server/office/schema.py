@@ -1,7 +1,7 @@
 """Versioned SQLite schema for Knetterman's Office."""
 import os,sqlite3
 from pathlib import Path
-SCHEMA_VERSION=2
+SCHEMA_VERSION=3
 DDL="""CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','staff','readonly')),active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
