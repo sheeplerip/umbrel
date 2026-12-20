@@ -182,12 +182,12 @@ async def upload_document(file:UploadFile=File(...),document_type:str=Form(defau
         try:
             if ext==".pdf":
                 from pypdf import PdfReader
-                ocr_text="\\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)[:100000]
+                ocr_text="\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)[:100000]
                 if not ocr_text.strip():
                     from pdf2image import convert_from_bytes
                     import pytesseract
                     pages=convert_from_bytes(data,dpi=160,first_page=1,last_page=8)
-                    ocr_text="\\n".join(pytesseract.image_to_string(page,lang="nld+eng") for page in pages)[:100000]
+                    ocr_text="\n".join(pytesseract.image_to_string(page,lang="nld+eng") for page in pages)[:100000]
             else:
                 from PIL import Image
                 import pytesseract
