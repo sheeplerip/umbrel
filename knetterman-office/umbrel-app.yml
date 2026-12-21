@@ -4,7 +4,7 @@ name: "Knetterman's Office"
 tagline: Private business administration for a scooter workshop
 icon: https://raw.githubusercontent.com/sheeplerip/umbrel/main/knetterman-office/icon.jpg
 category: Finance
-version: "0.1.4"
+version: "0.1.5"
 port: 8000
 description: >-
   Development preview of Knetterman's Office. A private server foundation
@@ -18,7 +18,7 @@ submission: https://github.com/sheeplerip/umbrel
 repo: https://github.com/sheeplerip/umbrel
 support: https://github.com/sheeplerip/umbrel/issues
 releaseNotes: >-
-  Version 0.1.4 adds individual accounts, business forms, document OCR review,
+  Version 0.1.5 adds a fixed left-hand vertical navigation menu for all administration sections, individual accounts, business forms, document OCR review,
   invoice PDFs, exports and local backup/restore workflows. This remains a
   development preview; do not enter real accounting records yet.
 dependencies: []
