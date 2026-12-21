@@ -23,7 +23,7 @@ jobs:
           from pathlib import Path
 
           manifest = Path("knetterman-office/umbrel-app.yml").read_text()
-          match = re.search(r'^version:\\s*["\']?([0-9]+\\.[0-9]+\\.[0-9]+)', manifest, re.MULTILINE)
+          match = re.search(r'^version:\s*["\']?([0-9]+\.[0-9]+\.[0-9]+)', manifest, re.MULTILINE)
           if not match:
               raise SystemExit("Could not read a semantic version from umbrel-app.yml")
           print(match.group(1))
