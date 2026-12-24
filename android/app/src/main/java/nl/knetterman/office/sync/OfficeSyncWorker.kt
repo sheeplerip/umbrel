@@ -78,7 +78,12 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val remote = remoteDocs.getJSONObject(i)
                 val remoteId = remote.optString("id")
                 if (remoteId.isBlank()) continue
+                val documentType = remote.optString("document_type", "other")
+                if (documentType !in setOf("receipt", "supplier_invoice")) continue
                 if (dao.byRemoteId(remoteId) == null) {
+                    val ocr = api.documentOcr(remoteId)
+                    val extraction = ocr.optJSONObject("extraction") ?: JSONObject()
+                    val fields = extraction.optJSONObject("fields") ?: JSONObject()
                     dao.upsert(
                         ReceiptRecord(
                             localId = "server-" + remoteId,
@@ -88,7 +93,12 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                             mimeType = remote.optString("mime_type", "application/octet-stream"),
                             createdAt = remote.optString("created_at", ""),
                             syncState = "SERVER_DOCUMENT",
-                            ocrStatus = remote.optString("ocr_status", ""),
+                            ocrStatus = ocr.optString("status", remote.optString("ocr_status", "")),
+                            ocrText = extraction.optString("text", ""),
+                            supplierCandidate = fields.optString("supplier_candidate", ""),
+                            dateCandidate = fields.optString("date_candidate", ""),
+                            totalCandidate = fields.optString("total_candidate", ""),
+                            vatCandidate = fields.optString("vat_candidate", ""),
                             lastError = null
                         )
                     )
