@@ -55,6 +55,8 @@ interface ReceiptDao {
     suspend fun pending(): List<ReceiptRecord>
     @Query("SELECT * FROM receipts WHERE remoteId = :id LIMIT 1")
     suspend fun byRemoteId(id: String): ReceiptRecord?
+    @Query("DELETE FROM receipts WHERE localId = :id")
+    suspend fun deleteByLocalId(id: String)
     @Query("UPDATE receipts SET remoteId = :remoteId, syncState = 'OCR_PENDING', lastError = NULL WHERE localId = :localId")
     suspend fun markUploaded(localId: String, remoteId: String)
     @Query("UPDATE receipts SET ocrStatus = :status, ocrText = :text, supplierCandidate = :supplier, dateCandidate = :date, totalCandidate = :total, vatCandidate = :vat, syncState = CASE WHEN expensePayload IS NULL THEN 'OCR_READY' ELSE 'EXPENSE_PENDING' END, lastError = NULL WHERE localId = :localId")
