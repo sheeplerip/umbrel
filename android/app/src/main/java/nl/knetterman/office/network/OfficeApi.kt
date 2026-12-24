@@ -37,14 +37,14 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
             readJson(c)
         } finally { c.disconnect() }
     }
-    fun uploadDocument(file: File, mimeType: String, documentType: String = "receipt"): JSONObject {
+    fun uploadDocument(file: File, mimeType: String, documentType: String = "receipt", originalName: String = file.name): JSONObject {
         val boundary = "Office-" + UUID.randomUUID().toString().replace("-", "")
         val c = connection("/api/documents", "POST", "multipart/form-data; boundary=" + boundary)
         return try {
             c.outputStream.buffered().use { out ->
                 fun text(value: String) = out.write(value.toByteArray(Charsets.UTF_8))
                 text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document_type\"\r\n\r\n" + documentType + "\r\n")
-                text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + file.name.replace("\"", "") + "\"\r\nContent-Type: " + mimeType + "\r\n\r\n")
+                text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + originalName.replace("\"", "") + "\"\r\nContent-Type: " + mimeType + "\r\n\r\n")
                 file.inputStream().use { it.copyTo(out) }
                 text("\r\n--" + boundary + "--\r\n")
             }
