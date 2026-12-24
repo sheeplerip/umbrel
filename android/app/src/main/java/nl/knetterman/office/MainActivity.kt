@@ -1,5 +1,9 @@
 package nl.knetterman.office
 
+private val Ink = Color(0xFF101820)
+private val Panel = Color(0xFF1A2731)
+private val Gold = Color(0xFFD7A84C)
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -9,7 +13,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +32,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,10 +49,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,7 +84,7 @@ class MainActivity : ComponentActivity() {
         if (!session.token().isNullOrBlank()) OfficeSync.enqueue(this)
         val shared = sharedUri(intent)
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel, onPrimary = Ink, onSurface = Color.White)) {
                 OfficeApp(this, database, session, shared)
             }
         }
@@ -186,6 +198,7 @@ private fun OfficeApp(
     val financials by database.financials().observeAll().collectAsState(initial = emptyList())
     var loggedIn by remember { mutableStateOf(!session.token().isNullOrBlank()) }
     var page by remember { mutableStateOf("overview") }
+    var selectedSection by remember { mutableStateOf("Overview") }
     var selectedReceipt by remember { mutableStateOf<ReceiptRecord?>(null) }
     var showCaptureOptions by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -258,10 +271,21 @@ private fun OfficeApp(
         return
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Knetterman's Office", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = Gold, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("KO", color = Ink, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Column {
+                        Text("Knetterman's Office", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("BUSINESS ADMINISTRATION", fontSize = 10.sp, color = Gold, letterSpacing = 2.sp)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = {
                     scope.launch {
                         val token = session.token()
@@ -273,10 +297,11 @@ private fun OfficeApp(
                         session.clearToken()
                         loggedIn = false
                         page = "overview"
+                        selectedSection = "Overview"
                     }
                 }) { Text("Sign out") }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(28.dp))
             when (page) {
                 "income-expenses" -> {
                     if (selectedReceipt != null) {
@@ -299,14 +324,20 @@ private fun OfficeApp(
                             financials = financials,
                             message = message,
                             busy = busy,
-                            onBack = { page = "overview"; message = "" },
+                            onBack = { page = "overview"; selectedSection = "Overview"; message = "" },
                             onScan = { showCaptureOptions = true },
                             onSync = { OfficeSync.enqueue(context); message = "Synchronization requested." },
                             onReview = { selectedReceipt = it }
                         )
                     }
                 }
-                else -> OverviewScreen(onIncomeExpenses = { page = "income-expenses"; message = "" })
+                else -> OverviewScreen(selectedSection = selectedSection, onSelect = { section ->
+                    if (section == "Income & expenses") {
+                        page = "income-expenses"
+                        selectedSection = section
+                        message = ""
+                    } else selectedSection = section
+                })
             }
         }
     }
@@ -344,7 +375,8 @@ private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Connect to your Office server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text("Use the private Umbrel or Tailscale address shown for Knetterman's Office. Do not add /api.")
@@ -372,20 +404,50 @@ private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
             if (loading) CircularProgressIndicator() else Text("Sign in")
         }
     }
+    }
 }
 
 @Composable
-private fun OverviewScreen(onIncomeExpenses: () -> Unit) {
+private fun OverviewScreen(selectedSection: String, onSelect: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Text("Overview", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Text("Your private business administration")
-        Spacer(Modifier.height(22.dp))
-        Button(onClick = onIncomeExpenses, modifier = Modifier.fillMaxWidth()) {
-            Text("Income & expenses")
+        Text("Overview", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(20.dp))
+        listOf("Overview", "Customers", "Scooters", "Income & expenses", "Reports", "Settings").forEach { item ->
+            NavigationButton(item, selectedSection == item) { onSelect(item) }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("Other sections will be connected in later development increments.")
+        Spacer(Modifier.height(20.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Text(selectedSection, color = Gold, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (selectedSection == "Overview") "Your private administration workspace is ready."
+                    else "This section is part of the planned application workflow and will be enabled in a later development increment.",
+                    color = Color.White
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("Development build 0.2.0 · Not for statutory bookkeeping", color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun NavigationButton(label: String, active: Boolean, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+            containerColor = if (active) Panel else Color.Transparent,
+            contentColor = Color.White
+        )
+    ) {
+        Text(label, modifier = Modifier.fillMaxWidth(), fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
