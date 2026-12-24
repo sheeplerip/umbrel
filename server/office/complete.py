@@ -116,6 +116,66 @@ def login(x:Login,request:Request):
         return {"access_token":token,"token_type":"bearer","expires_in":2592000,"user":{"id":u["id"],"username":u["username"],"role":u["role"]}}
     finally:c.close()
 
+@router.post("/auth/pairing")
+def create_phone_pairing(user=Depends(auth)):
+    """Create a short-lived, single-use code for pairing the Android companion."""
+    if not user.get("id"):
+        raise HTTPException(400,"Create the Office owner account before pairing a phone")
+    code=secrets.token_hex(5).upper()
+    created=datetime.now(timezone.utc)
+    expires=(created+timedelta(minutes=10)).isoformat()
+    c=connect()
+    try:
+        c.execute("DELETE FROM pairing_codes WHERE used_at IS NOT NULL OR expires_at<=?",(now(),))
+        c.execute("DELETE FROM pairing_codes WHERE user_id=? AND used_at IS NULL",(user["id"],))
+        c.execute("INSERT INTO pairing_codes(id,user_id,code_hash,expires_at,created_at,used_at) VALUES(?,?,?,?,?,NULL)",
+                  (ident(),user["id"],token_hash(code),expires,created.isoformat()))
+        audit(c,user,"create_phone_pairing","sessions",None)
+        c.commit()
+        return {"code":code,"expires_in":600}
+    finally:
+        c.close()
+
+
+class PairingExchange(BaseModel):
+    code:str=Field(min_length=10,max_length=10)
+
+
+@router.post("/auth/pairing/exchange")
+def exchange_phone_pairing(x:PairingExchange,request:Request):
+    """Exchange a one-time web-generated pairing code for a normal Office session."""
+    ip=request.client.host if request.client else "unknown"
+    c=connect()
+    try:
+        cutoff=(datetime.now(timezone.utc)-timedelta(minutes=15)).isoformat()
+        attempts=c.execute("SELECT count(*) FROM auth_attempts WHERE username=? AND success=0 AND attempted_at>?",
+                           ("pairing:"+ip,cutoff)).fetchone()[0]
+        if attempts>=10:
+            raise HTTPException(429,"Too many pairing attempts. Try again in 15 minutes.")
+        c.execute("BEGIN IMMEDIATE")
+        row=c.execute("""SELECT p.id,p.user_id,u.username,u.role
+                         FROM pairing_codes p JOIN users u ON u.id=p.user_id
+                         WHERE p.code_hash=? AND p.used_at IS NULL AND p.expires_at>? AND u.active=1""",
+                      (token_hash(x.code.strip().upper()),now())).fetchone()
+        if not row:
+            c.execute("INSERT INTO auth_attempts(id,username,attempted_at,success) VALUES(?,?,?,0)",
+                      (ident(),"pairing:"+ip,now()))
+            c.commit()
+            raise HTTPException(401,"Pairing code is invalid or expired. Generate a new code in the Office web app.")
+        c.execute("UPDATE pairing_codes SET used_at=? WHERE id=? AND used_at IS NULL",(now(),row["id"]))
+        token=secrets.token_urlsafe(48)
+        expires=(datetime.now(timezone.utc)+timedelta(days=30)).isoformat()
+        c.execute("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)",
+                  (ident(),row["user_id"],token_hash(token),expires,now()))
+        user={"id":row["user_id"],"username":row["username"],"role":row["role"]}
+        audit(c,user,"pair_phone","sessions",None)
+        c.commit()
+        return {"access_token":token,"token_type":"bearer","expires_in":2592000,
+                "user":{"id":row["user_id"],"username":row["username"],"role":row["role"]}}
+    finally:
+        c.close()
+
+
 @router.post("/auth/logout",dependencies=[Depends(auth)])
 def logout(authorization:str|None=Header(default=None)):
     token=(authorization or "").removeprefix("Bearer ").strip()
