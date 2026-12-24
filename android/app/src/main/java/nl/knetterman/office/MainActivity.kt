@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,7 +103,6 @@ class MainActivity : ComponentActivity() {
             "image/jpeg", "image/jpg" -> ".jpg"
             else -> if (safeName.contains(".")) safeName.substringAfterLast('.', "jpg").let { ".$it" } else ".jpg"
         }
-        val finalName = if (safeName.contains(".")) safeName else safeName + extension
         val directory = File(filesDir, "receipts").apply { mkdirs() }
         val destination = File(directory, UUID.randomUUID().toString() + extension)
         contentResolver.openInputStream(uri).use { input ->
@@ -154,7 +154,7 @@ private fun OfficeApp(
         }
     }
 
-    LaunchedEffect(initialSharedUri) {
+    LaunchedEffect(initialSharedUri, loggedIn) {
         if (initialSharedUri != null && loggedIn) {
             busy = true
             try {
@@ -216,27 +216,6 @@ private fun OfficeApp(
         }
     }
 
-    if (showCaptureOptions) {
-        AlertDialog(
-            onDismissRequest = { showCaptureOptions = false },
-            title = { Text("Add receipt") },
-            text = { Text("Take a photo with the camera or choose an existing image or PDF.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCaptureOptions = false
-                    val uri = activity.newCaptureUri()
-                    cameraLauncherHolder?.invoke(uri)
-                }) { Text("Use camera") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showCaptureOptions = false
-                    documentLauncherHolder?.invoke()
-                }) { Text("Choose file") }
-            }
-        )
-    }
-
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) activity.capturedFile()?.let { addFile(it, "image/jpeg") }
         else message = "Camera capture was cancelled."
@@ -253,9 +232,26 @@ private fun OfficeApp(
             }
         }
     }
-    cameraLauncherHolder = { uri -> cameraLauncher.launch(uri) }
-    documentLauncherHolder = { documentLauncher.launch(arrayOf("image/*", "application/pdf")) }
-}
+
+    if (showCaptureOptions) {
+        AlertDialog(
+            onDismissRequest = { showCaptureOptions = false },
+            title = { Text("Add receipt") },
+            text = { Text("Take a photo with the camera or choose an existing image or PDF.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCaptureOptions = false
+                    cameraLauncher.launch(activity.newCaptureUri())
+                }) { Text("Use camera") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showCaptureOptions = false
+                    documentLauncher.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf"))
+                }) { Text("Choose file") }
+            }
+        )
+    }
 
 private var cameraLauncherHolder: ((Uri) -> Unit)? = null
 private var documentLauncherHolder: (() -> Unit)? = null
@@ -275,7 +271,7 @@ private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true)
         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         Button(enabled = !loading, onClick = {
