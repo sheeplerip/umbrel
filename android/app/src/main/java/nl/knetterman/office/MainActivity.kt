@@ -152,6 +152,11 @@ private fun OfficeApp(
     var message by remember { mutableStateOf("") }
 
     fun addFile(file: File, mime: String, displayName: String = file.name) {
+        if (file.length() > 25L * 1024L * 1024L) {
+            file.delete()
+            message = "This file exceeds the server's 25 MiB upload limit."
+            return
+        }
         scope.launch {
             val record = ReceiptRecord(
                 localId = UUID.randomUUID().toString(),
