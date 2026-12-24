@@ -235,8 +235,6 @@ private fun OfficeApp(
 
 
 
-private var cameraLauncherHolder: ((Uri) -> Unit)? = null
-private var documentLauncherHolder: (() -> Unit)? = null
 
     if (showCaptureOptions) {
         AlertDialog(
