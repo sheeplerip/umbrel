@@ -36,8 +36,21 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (!file.isFile) throw IllegalStateException("Local receipt file is missing: " + receipt.fileName)
                     val uploaded = api.uploadDocument(file, receipt.mimeType, "receipt", receipt.fileName)
                     val document = uploaded.optJSONObject("document") ?: throw IllegalStateException("Server did not return a document")
-                    dao.markUploaded(receipt.localId, document.getString("id"))
-                    receipt = dao.byLocalId(receipt.localId) ?: receipt
+                    val uploadedId = document.getString("id")
+                    val existing = dao.byRemoteId(uploadedId)
+                    if (existing != null && existing.localId != receipt.localId) {
+                        val merged = if (existing.expensePayload == null && receipt.expensePayload != null && existing.syncState != "COMPLETE") {
+                            existing.copy(expensePayload = receipt.expensePayload, syncState = "EXPENSE_PENDING")
+                        } else existing
+                        dao.upsert(merged)
+                        dao.deleteByLocalId(receipt.localId)
+                        File(receipt.localPath).delete()
+                        receipt.uploadPath?.let { if (it != receipt.localPath) File(it).delete() }
+                        receipt = merged
+                    } else {
+                        dao.markUploaded(receipt.localId, uploadedId)
+                        receipt = dao.byLocalId(receipt.localId) ?: receipt
+                    }
                 }
 
                 if (receipt.syncState == "OCR_PENDING") {
