@@ -19,10 +19,10 @@ Open this directory in Android Studio and allow Gradle sync to finish. The repos
 3. Enter the Umbrel address and that code in the Android app, then tap **Pair this phone**. The code can be used once only; generate a new one if it expires.
 4. Open **Income & expenses**.
 5. Choose **Scan receipt** to take a camera photo or select a PDF/JPEG/PNG/WEBP file. The Android share target also accepts shared images and PDFs.
-5. The original is copied into app-private storage and added to the Room outbox before any network request. If an image exceeds the server's 25 MiB or 40-megapixel limits, the app creates a reduced JPEG upload copy; the full local original remains available for review.
-6. WorkManager uploads it when a network is available. The server validates the file, deduplicates by SHA-256, retains the uploaded document and performs OCR (Dutch and English Tesseract language data).
-7. Review the OCR suggestions and the original receipt. Correct supplier, date, category, gross amount, VAT and payment method before saving.
-8. The reviewed expense is queued and posted to the server. It is linked to the retained original document.
+6. The original is copied into app-private storage and added to the Room outbox before any network request. If an image exceeds the server's 25 MiB or 40-megapixel limits, the app creates a reduced JPEG upload copy; the full local original remains available for review.
+7. WorkManager uploads it when a network is available. The server validates the file, deduplicates by SHA-256, retains the uploaded document and performs OCR (Dutch and English Tesseract language data).
+8. Review the OCR suggestions and the original receipt. Correct supplier, date, category, gross amount, VAT and payment method before saving.
+9. The reviewed expense is queued and posted to the server. It is linked to the retained original document.
 
 OCR values are suggestions only. The app does not automatically book an expense based on OCR.
 
