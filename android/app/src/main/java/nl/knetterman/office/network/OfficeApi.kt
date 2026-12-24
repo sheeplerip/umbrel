@@ -66,6 +66,34 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
             JSONArray(body)
         } finally { c.disconnect() }
     }
+    fun downloadDocument(documentId: String, destination: File) {
+        val c = connection("/api/documents/" + URLEncoder.encode(documentId, "UTF-8") + "/download", "GET")
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) {
+                val body = c.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                throw OfficeApiException(code, "Could not download original document: " + body.take(200))
+            }
+            destination.parentFile?.mkdirs()
+            var total = 0L
+            c.inputStream.use { input ->
+                destination.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 25L * 1024L * 1024L) throw IllegalStateException("Server document exceeds the 25 MiB local cache limit")
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            destination.delete()
+            throw e
+        } finally { c.disconnect() }
+    }
+
     fun expenses(): JSONArray = getArray("/api/expenses")
     fun invoices(): JSONArray = getArray("/api/invoices")
 
