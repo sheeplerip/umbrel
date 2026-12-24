@@ -1,26 +1,446 @@
 package nl.knetterman.office
 
-import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import nl.knetterman.office.data.OfficeDatabase
+import nl.knetterman.office.data.ReceiptRecord
+import nl.knetterman.office.network.OfficeApi
+import nl.knetterman.office.security.SecureSessionStore
+import nl.knetterman.office.sync.OfficeSync
+import org.json.JSONObject
+import java.io.File
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState)
-  val shared: Uri? = if (intent?.action == Intent.ACTION_SEND) intent.getParcelableExtra(Intent.EXTRA_STREAM) else null
-  setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { Column(Modifier.padding(24.dp)) {
-   Text("Knetterman's Office", style=MaterialTheme.typography.headlineMedium)
-   Spacer(Modifier.height(12.dp))
-   Text("Private business administration")
-   Spacer(Modifier.height(20.dp))
-   Text(if (shared != null) "Document received. Connect to your Office server to archive it." else "Android companion — development foundation")
-   Text("Server API and offline sync are being connected in the next implementation slice.")
-  } } } }
- }
+    private var captureFile: File? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        OfficeSync.schedulePeriodic(this)
+        val database = OfficeDatabase.get(this)
+        val session = SecureSessionStore(this)
+        val shared = sharedUri(intent)
+        setContent {
+            MaterialTheme {
+                OfficeApp(this, database, session, shared)
+            }
+        }
+    }
+
+    private fun sharedUri(source: android.content.Intent?): Uri? {
+        if (source?.action != android.content.Intent.ACTION_SEND) return null
+        return source.getParcelableExtra(android.content.Intent.EXTRA_STREAM)
+    }
+
+    fun newCaptureUri(): Uri {
+        val directory = File(filesDir, "receipts").apply { mkdirs() }
+        captureFile = File(directory, "receipt-" + UUID.randomUUID() + ".jpg")
+        return FileProvider.getUriForFile(this, packageName + ".fileprovider", captureFile!!)
+    }
+
+    fun capturedFile(): File? = captureFile
+
+    fun copyUriToPrivateFile(uri: Uri): Pair<File, String> {
+        val name = displayName(uri) ?: "receipt-" + UUID.randomUUID()
+        val safeName = name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val mime = contentResolver.getType(uri) ?: when {
+            safeName.endsWith(".pdf", true) -> "application/pdf"
+            else -> "image/jpeg"
+        }
+        val extension = when (mime.lowercase()) {
+            "application/pdf" -> ".pdf"
+            "image/png" -> ".png"
+            "image/webp" -> ".webp"
+            "image/jpeg", "image/jpg" -> ".jpg"
+            else -> if (safeName.contains(".")) safeName.substringAfterLast('.', "jpg").let { ".$it" } else ".jpg"
+        }
+        val finalName = if (safeName.contains(".")) safeName else safeName + extension
+        val directory = File(filesDir, "receipts").apply { mkdirs() }
+        val destination = File(directory, UUID.randomUUID().toString() + extension)
+        contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Android could not open the selected document." }
+            destination.outputStream().use { output -> input.copyTo(output) }
+        }
+        return destination to mime
+    }
+
+    private fun displayName(uri: Uri): String? {
+        return contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }
+}
+
+@Composable
+private fun OfficeApp(
+    activity: MainActivity,
+    database: OfficeDatabase,
+    session: SecureSessionStore,
+    initialSharedUri: Uri?
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val receipts by database.receipts().observeAll().collectAsState(initial = emptyList())
+    var loggedIn by remember { mutableStateOf(!session.token().isNullOrBlank()) }
+    var page by remember { mutableStateOf("overview") }
+    var selectedReceipt by remember { mutableStateOf<ReceiptRecord?>(null) }
+    var showCaptureOptions by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+
+    fun addFile(file: File, mime: String) {
+        scope.launch {
+            val record = ReceiptRecord(
+                localId = UUID.randomUUID().toString(),
+                remoteId = null,
+                fileName = file.name,
+                localPath = file.absolutePath,
+                mimeType = mime,
+                createdAt = java.time.Instant.now().toString(),
+                syncState = "PENDING_UPLOAD"
+            )
+            database.receipts().upsert(record)
+            OfficeSync.enqueue(context)
+            page = "income-expenses"
+            message = "Receipt saved on this device. It will upload when a connection is available."
+        }
+    }
+
+    LaunchedEffect(initialSharedUri) {
+        if (initialSharedUri != null && loggedIn) {
+            busy = true
+            try {
+                val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(initialSharedUri) }
+                addFile(copied.first, copied.second)
+            } catch (e: Exception) { message = e.message ?: "Could not import shared document." }
+            finally { busy = false }
+        }
+    }
+
+    if (!loggedIn) {
+        LoginScreen(session, onLoggedIn = {
+            loggedIn = true
+            OfficeSync.enqueue(context)
+        })
+        return
+    }
+
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(20.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Knetterman's Office", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextButton(onClick = {
+                    session.clearToken()
+                    loggedIn = false
+                    page = "overview"
+                }) { Text("Sign out") }
+            }
+            Spacer(Modifier.height(18.dp))
+            when (page) {
+                "income-expenses" -> {
+                    if (selectedReceipt != null) {
+                        ReceiptReviewScreen(
+                            receipt = selectedReceipt!!,
+                            onBack = { selectedReceipt = null },
+                            onSave = { updated ->
+                                scope.launch {
+                                    database.receipts().upsert(updated)
+                                    selectedReceipt = null
+                                    OfficeSync.enqueue(context)
+                                    message = "Expense queued. It will sync safely when the server is reachable."
+                                }
+                            }
+                        )
+                    } else {
+                        IncomeExpensesScreen(
+                            receipts = receipts,
+                            message = message,
+                            busy = busy,
+                            onBack = { page = "overview"; message = "" },
+                            onScan = { showCaptureOptions = true },
+                            onSync = { OfficeSync.enqueue(context); message = "Synchronization requested." },
+                            onReview = { selectedReceipt = it }
+                        )
+                    }
+                }
+                else -> OverviewScreen(onIncomeExpenses = { page = "income-expenses"; message = "" })
+            }
+        }
+    }
+
+    if (showCaptureOptions) {
+        AlertDialog(
+            onDismissRequest = { showCaptureOptions = false },
+            title = { Text("Add receipt") },
+            text = { Text("Take a photo with the camera or choose an existing image or PDF.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCaptureOptions = false
+                    val uri = activity.newCaptureUri()
+                    cameraLauncherHolder?.invoke(uri)
+                }) { Text("Use camera") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showCaptureOptions = false
+                    documentLauncherHolder?.invoke()
+                }) { Text("Choose file") }
+            }
+        )
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) activity.capturedFile()?.let { addFile(it, "image/jpeg") }
+        else message = "Camera capture was cancelled."
+    }
+    val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                try {
+                    val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(uri) }
+                    addFile(copied.first, copied.second)
+                } catch (e: Exception) { message = e.message ?: "Could not import file." }
+                finally { busy = false }
+            }
+        }
+    }
+    cameraLauncherHolder = { uri -> cameraLauncher.launch(uri) }
+    documentLauncherHolder = { documentLauncher.launch(arrayOf("image/*", "application/pdf")) }
+}
+
+private var cameraLauncherHolder: ((Uri) -> Unit)? = null
+private var documentLauncherHolder: (() -> Unit)? = null
+
+@Composable
+private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
+    var server by remember { mutableStateOf(session.serverUrl()) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+        Text("Connect to your Office server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Use the private Umbrel or Tailscale address shown for Knetterman's Office. Do not add /api.")
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true)
+        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(12.dp))
+        Button(enabled = !loading, onClick = {
+            scope.launch {
+                loading = true
+                error = ""
+                try {
+                    val base = OfficeApi.normalizeBaseUrl(server)
+                    val result = withContext(Dispatchers.IO) { OfficeApi(base).login(username.trim(), password) }
+                    val token = result.getString("access_token")
+                    session.saveServerUrl(base)
+                    session.saveToken(token)
+                    onLoggedIn()
+                } catch (e: Exception) { error = e.message ?: "Sign in failed." }
+                finally { loading = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            if (loading) CircularProgressIndicator() else Text("Sign in")
+        }
+    }
+}
+
+@Composable
+private fun OverviewScreen(onIncomeExpenses: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Text("Overview", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text("Your private business administration")
+        Spacer(Modifier.height(22.dp))
+        Button(onClick = onIncomeExpenses, modifier = Modifier.fillMaxWidth()) {
+            Text("Income & expenses")
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Other sections will be connected in later development increments.")
+    }
+}
+
+@Composable
+private fun IncomeExpensesScreen(
+    receipts: List<ReceiptRecord>,
+    message: String,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onScan: () -> Unit,
+    onSync: () -> Unit,
+    onReview: (ReceiptRecord) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack) { Text("← Overview") }
+        Text("Income & expenses", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Capture a receipt. The original is kept on this device until it has synchronized with your private Office server.")
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Scan receipt") }
+        OutlinedButton(onClick = onSync, modifier = Modifier.fillMaxWidth()) { Text("Sync now") }
+        if (busy) CircularProgressIndicator()
+        if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(12.dp))
+        Text("Receipts and expenses", fontWeight = FontWeight.Bold)
+        if (receipts.isEmpty()) {
+            Text("No receipts yet.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(receipts, key = { it.localId }) { receipt ->
+                    Card(Modifier.fillMaxWidth().clickable { onReview(receipt) }) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(receipt.fileName, fontWeight = FontWeight.SemiBold)
+                            Text(statusLabel(receipt), style = MaterialTheme.typography.bodySmall)
+                            if (!receipt.lastError.isNullOrBlank()) Text(receipt.lastError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Income is recorded through invoices in the Office administration. This first Android increment focuses on receipt capture and expense synchronization.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ReceiptReviewScreen(
+    receipt: ReceiptRecord,
+    onBack: () -> Unit,
+    onSave: (ReceiptRecord) -> Unit
+) {
+    var supplier by remember(receipt.localId) { mutableStateOf(receipt.supplierCandidate) }
+    var description by remember(receipt.localId) { mutableStateOf("Receipt / supplier invoice") }
+    var category by remember(receipt.localId) { mutableStateOf("other") }
+    var expenseDate by remember(receipt.localId) { mutableStateOf(normalizeDate(receipt.dateCandidate)) }
+    var gross by remember(receipt.localId) { mutableStateOf(receipt.totalCandidate) }
+    var vat by remember(receipt.localId) { mutableStateOf(receipt.vatCandidate) }
+    var payment by remember(receipt.localId) { mutableStateOf("other") }
+    var error by remember(receipt.localId) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TextButton(onClick = onBack) { Text("← Income & expenses") }
+        Text("Review receipt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(receipt.fileName, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        Text("OCR suggestions must be checked against the original receipt. No expense is created automatically.")
+        Text("OCR status: " + (receipt.ocrStatus.ifBlank { "waiting for upload" }))
+        if (receipt.ocrText.isNotBlank()) {
+            Text("Extracted text", fontWeight = FontWeight.SemiBold)
+            Text(receipt.ocrText.take(1800), style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(supplier, { supplier = it }, Modifier.fillMaxWidth(), label = { Text("Supplier") })
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
+        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Expense category") })
+        OutlinedTextField(expenseDate, { expenseDate = it }, Modifier.fillMaxWidth(), label = { Text("Expense date (YYYY-MM-DD)") })
+        OutlinedTextField(gross, { gross = it }, Modifier.fillMaxWidth(), label = { Text("Gross total (€)") })
+        OutlinedTextField(vat, { vat = it }, Modifier.fillMaxWidth(), label = { Text("VAT amount (€)") })
+        OutlinedTextField(payment, { payment = it }, Modifier.fillMaxWidth(), label = { Text("Payment method: cash, card, bank_transfer or other") })
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
+            try {
+                val grossCents = euroCents(gross)
+                val vatCents = euroCents(vat.ifBlank { "0" })
+                require(grossCents >= vatCents) { "Gross total must be at least the VAT amount." }
+                require(expenseDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Enter the date as YYYY-MM-DD." }
+                require(payment in setOf("cash", "card", "bank_transfer", "other")) { "Choose cash, card, bank_transfer or other." }
+                val payload = JSONObject()
+                    .put("client_id", receipt.localId)
+                    .put("supplier_name", supplier)
+                    .put("description", description)
+                    .put("category", category)
+                    .put("expense_date", expenseDate)
+                    .put("net_cents", grossCents - vatCents)
+                    .put("vat_cents", vatCents)
+                    .put("gross_cents", grossCents)
+                    .put("payment_method", payment)
+                    .put("payment_status", "paid")
+                onSave(receipt.copy(syncState = "EXPENSE_PENDING", expensePayload = payload.toString(), lastError = null))
+            } catch (e: Exception) { error = e.message ?: "Check the entered values." }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save reviewed expense and sync") }
+        Spacer(Modifier.height(12.dp))
+        Text("Original document is retained on the server and linked to the expense.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun statusLabel(receipt: ReceiptRecord): String = when (receipt.syncState) {
+    "PENDING_UPLOAD" -> "Waiting to upload"
+    "OCR_PENDING" -> "Uploaded · extracting text"
+    "OCR_READY" -> "Uploaded · ready for review"
+    "EXPENSE_PENDING" -> "Expense waiting to synchronize"
+    "COMPLETE" -> "Expense synchronized"
+    "SERVER_DOCUMENT" -> "Stored on server"
+    else -> receipt.syncState
+}
+
+private fun normalizeDate(value: String): String {
+    if (value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return value
+    return LocalDate.now().toString()
+}
+
+private fun euroCents(value: String): Int {
+    val cleaned = value.trim().replace("€", "").replace("EUR", "", ignoreCase = true).replace(" ", "")
+    require(cleaned.isNotBlank()) { "Enter an amount." }
+    val normalized = when {
+        cleaned.contains(',') && cleaned.contains('.') -> {
+            if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) cleaned.replace(".", "").replace(',', '.')
+            else cleaned.replace(",", "")
+        }
+        cleaned.contains(',') -> cleaned.replace(',', '.')
+        else -> cleaned
+    }
+    return BigDecimal(normalized).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).intValueExact()
 }
