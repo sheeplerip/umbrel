@@ -165,6 +165,23 @@ private fun OfficeApp(
         }
     }
 
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) activity.capturedFile()?.let { addFile(it, "image/jpeg") }
+        else message = "Camera capture was cancelled."
+    }
+    val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                try {
+                    val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(uri) }
+                    addFile(copied.first, copied.second)
+                } catch (e: Exception) { message = e.message ?: "Could not import file." }
+                finally { busy = false }
+            }
+        }
+    }
+
     if (!loggedIn) {
         LoginScreen(session, onLoggedIn = {
             loggedIn = true
@@ -216,22 +233,10 @@ private fun OfficeApp(
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) activity.capturedFile()?.let { addFile(it, "image/jpeg") }
-        else message = "Camera capture was cancelled."
-    }
-    val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                busy = true
-                try {
-                    val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(uri) }
-                    addFile(copied.first, copied.second)
-                } catch (e: Exception) { message = e.message ?: "Could not import file." }
-                finally { busy = false }
-            }
-        }
-    }
+
+
+private var cameraLauncherHolder: ((Uri) -> Unit)? = null
+private var documentLauncherHolder: (() -> Unit)? = null
 
     if (showCaptureOptions) {
         AlertDialog(
@@ -252,9 +257,8 @@ private fun OfficeApp(
             }
         )
     }
+}
 
-private var cameraLauncherHolder: ((Uri) -> Unit)? = null
-private var documentLauncherHolder: (() -> Unit)? = null
 
 @Composable
 private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
