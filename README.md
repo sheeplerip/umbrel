@@ -20,7 +20,7 @@ The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.
 
 The Community Store packaging is an installation/deployment milestone, **not a declaration that the business software is production-ready**. Do not enter real invoices, receipts, customer records or other live business data yet.
 
-The current API foundation still needs database/transaction fixes, automated functional tests, formal schema migrations, full authentication and user management, invoice PDF snapshots, Dutch VAT/accounting validation, secure backup and tested restore, and broader Android/desktop synchronization. The Android client now has an initial connected income/expense workflow: receipt capture, server-side OCR review, a durable offline receipt outbox, and synchronization of expenses and issued invoices. Broader synchronization for the other business modules is still outstanding.
+The current API foundation still needs database/transaction fixes, automated functional tests, complete schema migration coverage, full authentication and user management, invoice PDF snapshots, Dutch VAT/accounting validation, secure backup and tested restore, and broader Android/desktop synchronization. The Android client now has an initial connected income/expense workflow: receipt capture, server-side OCR review, a durable offline receipt outbox, and synchronization of expenses and issued invoices. Broader synchronization for the other business modules is still outstanding.
 
 ## Architecture direction
 
