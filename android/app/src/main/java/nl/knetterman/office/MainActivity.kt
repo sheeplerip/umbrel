@@ -371,43 +371,44 @@ private fun OfficeApp(
 @Composable
 private fun LoginScreen(session: SecureSessionStore, onLoggedIn: () -> Unit) {
     var server by remember { mutableStateOf(session.serverUrl()) }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var pairingCode by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = Ink) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("Connect to your Office server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Use the private Umbrel or Tailscale address shown for Knetterman's Office. Do not add /api.")
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true)
-        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(12.dp))
-        Button(enabled = !loading, onClick = {
-            scope.launch {
-                loading = true
-                error = ""
-                try {
-                    val base = OfficeApi.normalizeBaseUrl(server)
-                    val result = withContext(Dispatchers.IO) { OfficeApi(base).login(username.trim(), password) }
-                    val token = result.getString("access_token")
-                    session.saveServerUrl(base)
-                    session.saveToken(token)
-                    onLoggedIn()
-                } catch (e: Exception) { error = e.message ?: "Sign in failed." }
-                finally { loading = false }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Text("Connect to your Office server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("First open Knetterman's Office in your Umbrel browser. In the account menu choose Pair phone, then enter the one-time code shown there.")
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("Umbrel address") }, singleLine = true)
+            OutlinedTextField(pairingCode, { pairingCode = it.filter { ch -> ch.isLetterOrDigit() }.take(10).uppercase() }, Modifier.fillMaxWidth(), label = { Text("One-time pairing code") }, singleLine = true)
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                enabled = !loading && server.isNotBlank() && pairingCode.length == 10,
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        error = ""
+                        try {
+                            val base = OfficeApi.normalizeBaseUrl(server)
+                            val result = withContext(Dispatchers.IO) { OfficeApi(base).exchangePairingCode(pairingCode) }
+                            val token = result.getString("access_token")
+                            session.saveServerUrl(base)
+                            session.saveToken(token)
+                            onLoggedIn()
+                        } catch (e: Exception) { error = e.message ?: "Could not pair this phone." }
+                        finally { loading = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (loading) CircularProgressIndicator() else Text("Pair this phone")
             }
-        }, modifier = Modifier.fillMaxWidth()) {
-            if (loading) CircularProgressIndicator() else Text("Sign in")
         }
     }
-    }
 }
-
 @Composable
 private fun OverviewScreen(selectedSection: String, onSelect: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
