@@ -37,6 +37,16 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
             readJson(c)
         } finally { c.disconnect() }
     }
+    fun exchangePairingCode(code: String): JSONObject {
+        val c = connection("/api/auth/pairing/exchange", "POST", "application/json; charset=utf-8")
+        return try {
+            c.outputStream.use {
+                it.write(JSONObject().put("code", code.trim().uppercase()).toString().toByteArray(Charsets.UTF_8))
+            }
+            readJson(c)
+        } finally { c.disconnect() }
+    }
+
     fun logout() {
         val c = connection("/api/auth/logout", "POST")
         try {
