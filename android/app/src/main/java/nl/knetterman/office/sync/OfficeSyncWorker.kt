@@ -33,7 +33,7 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 if (receipt.remoteId == null) {
                     val file = File(receipt.localPath)
                     if (!file.isFile) throw IllegalStateException("Local receipt file is missing: " + receipt.fileName)
-                    val uploaded = api.uploadDocument(file, receipt.mimeType, "receipt")
+                    val uploaded = api.uploadDocument(file, receipt.mimeType, "receipt", receipt.fileName)
                     val document = uploaded.optJSONObject("document") ?: throw IllegalStateException("Server did not return a document")
                     receipt = receipt.copy(
                         remoteId = document.getString("id"),
