@@ -1,9 +1,5 @@
 package nl.knetterman.office
 
-private val Ink = Color(0xFF101820)
-private val Panel = Color(0xFF1A2731)
-private val Gold = Color(0xFFD7A84C)
-
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -72,6 +68,11 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+
+private val Ink = Color(0xFF101820)
+private val Panel = Color(0xFF1A2731)
+private val Gold = Color(0xFFD7A84C)
+
 
 class MainActivity : ComponentActivity() {
     private var captureFile: File? = null
