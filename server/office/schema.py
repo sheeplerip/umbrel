@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS maintenance_events(id TEXT PRIMARY KEY,vehicle_id TEX
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES customers(id),vehicle_id TEXT REFERENCES vehicles(id),title TEXT NOT NULL,description TEXT,status TEXT NOT NULL DEFAULT 'open',opened_on TEXT NOT NULL,closed_on TEXT,warranty_until TEXT,follow_up_notes TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS job_notes(id TEXT PRIMARY KEY,job_id TEXT NOT NULL REFERENCES jobs(id),note TEXT NOT NULL,photo_document_id TEXT,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS expense_categories(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,kind TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS expenses(id TEXT PRIMARY KEY,supplier_id TEXT REFERENCES suppliers(id),supplier_name TEXT,description TEXT NOT NULL,category_id TEXT REFERENCES expense_categories(id),category TEXT NOT NULL,expense_date TEXT NOT NULL,net_cents INTEGER NOT NULL CHECK(net_cents>=0),vat_cents INTEGER NOT NULL CHECK(vat_cents>=0),gross_cents INTEGER NOT NULL,payment_method TEXT,payment_status TEXT NOT NULL DEFAULT 'paid',document_id TEXT,notes TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS expenses(id TEXT PRIMARY KEY,client_id TEXT,supplier_id TEXT REFERENCES suppliers(id),supplier_name TEXT,description TEXT NOT NULL,category_id TEXT REFERENCES expense_categories(id),category TEXT NOT NULL,expense_date TEXT NOT NULL,net_cents INTEGER NOT NULL CHECK(net_cents>=0),vat_cents INTEGER NOT NULL CHECK(vat_cents>=0),gross_cents INTEGER NOT NULL,payment_method TEXT,payment_status TEXT NOT NULL DEFAULT 'paid',document_id TEXT,notes TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS recurring_expenses(id TEXT PRIMARY KEY,supplier_id TEXT REFERENCES suppliers(id),title TEXT NOT NULL,category TEXT NOT NULL,frequency TEXT NOT NULL,amount_cents INTEGER NOT NULL,vat_cents INTEGER NOT NULL DEFAULT 0,payment_method TEXT,start_date TEXT NOT NULL,end_date TEXT,next_due_date TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS invoices(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES customers(id),job_id TEXT REFERENCES jobs(id),status TEXT NOT NULL DEFAULT 'draft',number TEXT UNIQUE,issue_date TEXT,service_date TEXT,due_date TEXT,currency TEXT NOT NULL DEFAULT 'EUR',net_cents INTEGER NOT NULL DEFAULT 0,vat_cents INTEGER NOT NULL DEFAULT 0,gross_cents INTEGER NOT NULL DEFAULT 0,paid_cents INTEGER NOT NULL DEFAULT 0,notes TEXT,snapshot_json TEXT,pdf_path TEXT,created_at TEXT NOT NULL,issued_at TEXT);
 CREATE TABLE IF NOT EXISTS invoice_lines(id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL REFERENCES invoices(id),description TEXT NOT NULL,quantity TEXT NOT NULL,unit TEXT NOT NULL DEFAULT 'stuk',unit_price_cents INTEGER NOT NULL,vat_rate TEXT NOT NULL,net_cents INTEGER NOT NULL,vat_cents INTEGER NOT NULL,line_type TEXT NOT NULL DEFAULT 'service',inventory_item_id TEXT);
@@ -59,7 +59,7 @@ def migrate(c):
  "customers":{"updated_at":"TEXT NOT NULL DEFAULT ''"},
  "vehicles":{"year":"INTEGER"},
  "jobs":{"warranty_until":"TEXT","follow_up_notes":"TEXT","created_at":"TEXT NOT NULL DEFAULT ''","updated_at":"TEXT NOT NULL DEFAULT ''"},
- "expenses":{"supplier_id":"TEXT","supplier_name":"TEXT","category_id":"TEXT","payment_status":"TEXT NOT NULL DEFAULT 'paid'","updated_at":"TEXT NOT NULL DEFAULT ''"},
+ "expenses":{"client_id":"TEXT","supplier_id":"TEXT","supplier_name":"TEXT","category_id":"TEXT","payment_status":"TEXT NOT NULL DEFAULT 'paid'","updated_at":"TEXT NOT NULL DEFAULT ''"},
  "recurring_expenses":{},
  "invoices":{"currency":"TEXT NOT NULL DEFAULT 'EUR'","paid_cents":"INTEGER NOT NULL DEFAULT 0","snapshot_json":"TEXT","pdf_path":"TEXT"},
  "invoice_lines":{"unit":"TEXT NOT NULL DEFAULT 'stuk'","line_type":"TEXT NOT NULL DEFAULT 'service'","inventory_item_id":"TEXT"},
@@ -72,6 +72,7 @@ def migrate(c):
   existing={r[1] for r in c.execute(f"PRAGMA table_info({table})")}
   for name,decl in cols.items():
    if name not in existing:c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+ c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_client_id ON expenses(client_id) WHERE client_id IS NOT NULL")
  c.execute("INSERT OR IGNORE INTO schema_migrations VALUES(?,datetime('now'))",(SCHEMA_VERSION,))
  defaults={"invoice_prefix":"KMO","invoice_next_sequence":"1","business_name":"Knetterman's Office","business_country":"NL","currency":"EUR","vat_mode":"configurable","work_reminder_interval_minutes":"120","work_reminder_break_minutes":"10"}
  c.executemany("INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES(?,?,datetime('now'))",[(k,v) for k,v in defaults.items()])
