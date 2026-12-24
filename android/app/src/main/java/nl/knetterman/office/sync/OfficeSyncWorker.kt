@@ -36,31 +36,24 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (!file.isFile) throw IllegalStateException("Local receipt file is missing: " + receipt.fileName)
                     val uploaded = api.uploadDocument(file, receipt.mimeType, "receipt", receipt.fileName)
                     val document = uploaded.optJSONObject("document") ?: throw IllegalStateException("Server did not return a document")
-                    val latestAfterUpload = dao.byLocalId(receipt.localId) ?: receipt
-                    receipt = latestAfterUpload.copy(
-                        remoteId = document.getString("id"),
-                        syncState = "OCR_PENDING",
-                        lastError = null
-                    )
-                    dao.upsert(receipt)
+                    dao.markUploaded(receipt.localId, document.getString("id"))
+                    receipt = dao.byLocalId(receipt.localId) ?: receipt
                 }
 
                 if (receipt.syncState == "OCR_PENDING") {
                     val result = api.documentOcr(receipt.remoteId!!)
                     val extraction = result.optJSONObject("extraction") ?: JSONObject()
                     val fields = extraction.optJSONObject("fields") ?: JSONObject()
-                    val latestAfterOcr = dao.byLocalId(receipt.localId) ?: receipt
-                    receipt = latestAfterOcr.copy(
-                        syncState = if (latestAfterOcr.expensePayload == null) "OCR_READY" else "EXPENSE_PENDING",
-                        ocrStatus = result.optString("status", "unavailable"),
-                        ocrText = extraction.optString("text", ""),
-                        supplierCandidate = fields.optString("supplier_candidate", ""),
-                        dateCandidate = fields.optString("date_candidate", ""),
-                        totalCandidate = fields.optString("total_candidate", ""),
-                        vatCandidate = fields.optString("vat_candidate", ""),
-                        lastError = null
+                    dao.saveOcr(
+                        receipt.localId,
+                        result.optString("status", "unavailable"),
+                        extraction.optString("text", ""),
+                        fields.optString("supplier_candidate", ""),
+                        fields.optString("date_candidate", ""),
+                        fields.optString("total_candidate", ""),
+                        fields.optString("vat_candidate", "")
                     )
-                    dao.upsert(receipt)
+                    receipt = dao.byLocalId(receipt.localId) ?: receipt
                 }
 
                 receipt = dao.byLocalId(receipt.localId) ?: receipt
