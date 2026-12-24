@@ -45,4 +45,5 @@ This is the first synchronization slice for the income/expense workflow. It does
 - The resulting 30-day bearer session token is encrypted with AES-GCM using a key held by Android Keystore. Sign out/revoke the session from the app to invalidate it.
 - Receipt files are stored in the app-private files directory and shared with camera/viewer apps only through a read-granted FileProvider URI.
 - Keep the server private behind Tailscale or another trusted private network. HTTPS is preferred. Cleartext HTTP is enabled for private LAN/Tailscale deployments; do not expose the API or send credentials over the public internet.
+- For umbrelOS 2.0 local HTTPS, install your Umbrel's Local HTTPS CA on Android: Umbrel Settings → Advanced settings → Network → HTTPS access → How to use HTTPS → Advanced certificate settings → Android. The app accepts Android user-installed CA certificates so the Umbrel-issued certificate can be validated. Use the Umbrel hostname or local IP with the app port.
 - Sign out to clear the locally stored session token.
