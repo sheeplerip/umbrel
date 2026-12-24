@@ -49,6 +49,7 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         receipt = merged
                     } else {
                         dao.markUploaded(receipt.localId, uploadedId)
+                        receipt.uploadPath?.let { if (it != receipt.localPath) File(it).delete() }
                         receipt = dao.byLocalId(receipt.localId) ?: receipt
                     }
                 }
