@@ -81,6 +81,16 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val documentType = remote.optString("document_type", "other")
                 if (documentType !in setOf("receipt", "supplier_invoice")) continue
                 if (dao.byRemoteId(remoteId) == null) {
+                    val originalName = remote.optString("original_name", "receipt-" + remoteId)
+                    val mimeType = remote.optString("mime_type", "application/octet-stream")
+                    val extension = when (mimeType.lowercase()) {
+                        "application/pdf" -> ".pdf"
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        else -> ".jpg"
+                    }
+                    val localFile = File(applicationContext.filesDir, "receipts/server-" + remoteId + extension)
+                    api.downloadDocument(remoteId, localFile)
                     val ocr = api.documentOcr(remoteId)
                     val extraction = ocr.optJSONObject("extraction") ?: JSONObject()
                     val fields = extraction.optJSONObject("fields") ?: JSONObject()
@@ -88,9 +98,9 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         ReceiptRecord(
                             localId = "server-" + remoteId,
                             remoteId = remoteId,
-                            fileName = remote.optString("original_name", "Server document"),
-                            localPath = "",
-                            mimeType = remote.optString("mime_type", "application/octet-stream"),
+                            fileName = originalName,
+                            localPath = localFile.absolutePath,
+                            mimeType = mimeType,
                             createdAt = remote.optString("created_at", ""),
                             syncState = "SERVER_DOCUMENT",
                             ocrStatus = ocr.optString("status", remote.optString("ocr_status", "")),
