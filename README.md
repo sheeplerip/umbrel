@@ -14,13 +14,13 @@ The app ID is `knetterman-office`. Its Umbrel listing and Compose deployment are
 
 GitHub Actions builds the server image from `server/Dockerfile` and publishes it to GitHub Container Registry (GHCR) when `main` changes. The first published package may be private by default. Before installing on Umbrel, open the package settings for `knettermans-office` in GitHub and set package visibility to **Public**, so the Umbrel host can pull it without GitHub credentials.
 
-The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.0`.
+The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.6`.
 
 ## Important: development preview only
 
 The Community Store packaging is an installation/deployment milestone, **not a declaration that the business software is production-ready**. Do not enter real invoices, receipts, customer records or other live business data yet.
 
-The current API foundation still needs database/transaction fixes, automated functional tests, formal schema migrations, full authentication and user management, invoice PDF snapshots, Dutch VAT/accounting validation, secure backup and tested restore, and Android/desktop synchronization. The Android project is an early starter, not a connected client.
+The current API foundation still needs database/transaction fixes, automated functional tests, complete schema migration coverage, full authentication and user management, invoice PDF snapshots, Dutch VAT/accounting validation, secure backup and tested restore, and broader Android/desktop synchronization. The Android client now has an initial connected income/expense workflow: receipt capture, server-side OCR review, a durable offline receipt outbox, and synchronization of expenses and issued invoices. Broader synchronization for the other business modules is still outstanding.
 
 ## Architecture direction
 

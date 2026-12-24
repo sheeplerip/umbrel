@@ -39,7 +39,7 @@ RESOURCES={
 "maintenance-rules":("maintenance_rules",{"make","model","interval_km","interval_months","description","active"}),
 "jobs":("jobs",{"customer_id","vehicle_id","title","description","status","opened_on","closed_on","warranty_until","follow_up_notes"}),
 "maintenance-events":("maintenance_events",{"vehicle_id","job_id","service_date","mileage","notes","next_due_date","next_due_mileage"}),
-"expenses":("expenses",{"supplier_id","supplier_name","description","category_id","category","expense_date","net_cents","vat_cents","gross_cents","payment_method","payment_status","document_id","notes"}),
+"expenses":("expenses",{"client_id","supplier_id","supplier_name","description","category_id","category","expense_date","net_cents","vat_cents","gross_cents","payment_method","payment_status","document_id","notes"}),
 "recurring-expenses":("recurring_expenses",{"supplier_id","title","category","frequency","amount_cents","vat_cents","payment_method","start_date","end_date","next_due_date","active"}),
 "calendar":("calendar_events",{"title","event_type","starts_at","ends_at","customer_id","vehicle_id","job_id","invoice_id","notes","reminder_minutes","completed"}),
 "inventory":("inventory_items",{"sku","name","category","condition","purchase_cost_cents","sale_price_cents","location","supplier_id","notes","active"}),
@@ -59,6 +59,9 @@ def list_resource(resource:str):
 def create_resource(resource:str,payload:dict,user=Depends(auth)):
     if resource not in RESOURCES:raise HTTPException(404,"Unknown resource")
     table,allowed=RESOURCES[resource];data={k:v for k,v in payload.items() if k in allowed}
+    if table=="expenses" and data.get("client_id"):
+        existing=row("SELECT * FROM expenses WHERE client_id=?",(data["client_id"],))
+        if existing:return existing
     required={"suppliers":{"name"},"customers":{"name"},"vehicles":{"customer_id"},"maintenance-rules":{"description"},"jobs":{"customer_id","title"},"maintenance-events":{"vehicle_id","service_date"},"expenses":{"description","category","expense_date","net_cents","vat_cents","gross_cents"},"recurring-expenses":{"title","category","frequency","amount_cents","start_date","next_due_date"},"calendar":{"title","event_type","starts_at"},"inventory":{"name"},"work-sessions":{"work_type","started_at"}}[resource]
     missing=required-set(data)
     if missing:raise HTTPException(422,{"missing":sorted(missing)})
