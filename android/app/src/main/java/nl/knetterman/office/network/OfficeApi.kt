@@ -41,6 +41,7 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
         val boundary = "Office-" + UUID.randomUUID().toString().replace("-", "")
         val c = connection("/api/documents", "POST", "multipart/form-data; boundary=" + boundary)
         return try {
+            c.setChunkedStreamingMode(64 * 1024)
             c.outputStream.buffered().use { out ->
                 fun text(value: String) = out.write(value.toByteArray(Charsets.UTF_8))
                 text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document_type\"\r\n\r\n" + documentType + "\r\n")
