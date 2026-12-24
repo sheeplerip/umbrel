@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.knetterman.office.data.OfficeDatabase
+import nl.knetterman.office.data.FinancialRecord
 import nl.knetterman.office.data.ReceiptRecord
 import nl.knetterman.office.network.OfficeApi
 import nl.knetterman.office.security.SecureSessionStore
@@ -142,6 +143,7 @@ private fun OfficeApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val receipts by database.receipts().observeAll().collectAsState(initial = emptyList())
+    val financials by database.financials().observeAll().collectAsState(initial = emptyList())
     var loggedIn by remember { mutableStateOf(!session.token().isNullOrBlank()) }
     var page by remember { mutableStateOf("overview") }
     var selectedReceipt by remember { mutableStateOf<ReceiptRecord?>(null) }
@@ -233,6 +235,7 @@ private fun OfficeApp(
                     } else {
                         IncomeExpensesScreen(
                             receipts = receipts,
+                            financials = financials,
                             message = message,
                             busy = busy,
                             onBack = { page = "overview"; message = "" },
@@ -328,6 +331,7 @@ private fun OverviewScreen(onIncomeExpenses: () -> Unit) {
 @Composable
 private fun IncomeExpensesScreen(
     receipts: List<ReceiptRecord>,
+    financials: List<FinancialRecord>,
     message: String,
     busy: Boolean,
     onBack: () -> Unit,
@@ -346,11 +350,25 @@ private fun IncomeExpensesScreen(
         if (busy) CircularProgressIndicator()
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
-        Text("Receipts and expenses", fontWeight = FontWeight.Bold)
-        if (receipts.isEmpty()) {
-            Text("No receipts yet.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("Income and expenses", fontWeight = FontWeight.Bold) }
+            if (financials.isEmpty()) {
+                item { Text("No synchronized transactions yet.", style = MaterialTheme.typography.bodySmall) }
+            } else {
+                items(financials, key = { it.localId }) { record ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(record.title, fontWeight = FontWeight.SemiBold)
+                            Text(record.counterparty + " · " + record.recordDate, style = MaterialTheme.typography.bodySmall)
+                            Text((if (record.kind == "income") "Income" else "Expense") + " · " + moneyLabel(record.amountCents) + " · " + record.status)
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)); Text("Receipts", fontWeight = FontWeight.Bold) }
+            if (receipts.isEmpty()) {
+                item { Text("No receipts yet.", style = MaterialTheme.typography.bodySmall) }
+            } else {
                 items(receipts, key = { it.localId }) { receipt ->
                     Card(Modifier.fillMaxWidth().clickable { onReview(receipt) }) {
                         Column(Modifier.padding(12.dp)) {
@@ -362,8 +380,7 @@ private fun IncomeExpensesScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Income is recorded through invoices in the Office administration. This first Android increment focuses on receipt capture and expense synchronization.", style = MaterialTheme.typography.bodySmall)
+        Text("Transactions are cached locally and refreshed from the server during synchronization. Income comes from issued invoices; expenses can be created from reviewed receipts.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -429,6 +446,9 @@ private fun ReceiptReviewScreen(
         Text("Original document is retained on the server and linked to the expense.", style = MaterialTheme.typography.bodySmall)
     }
 }
+
+private fun moneyLabel(cents: Int): String =
+    java.text.NumberFormat.getCurrencyInstance(java.util.Locale("nl", "NL")).format(cents / 100.0)
 
 private fun statusLabel(receipt: ReceiptRecord): String = when (receipt.syncState) {
     "PENDING_UPLOAD" -> "Waiting to upload"
