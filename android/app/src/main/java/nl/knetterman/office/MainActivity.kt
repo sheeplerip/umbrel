@@ -1,5 +1,6 @@
 package nl.knetterman.office
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -88,6 +89,37 @@ class MainActivity : ComponentActivity() {
 
     fun capturedFile(): File? = captureFile
 
+    fun prepareImageForUpload(file: File, mimeType: String): Pair<File, String> {
+        if (mimeType.lowercase() !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) return file to mimeType
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+        if (pixels <= 40_000_000L && file.length() <= 25L * 1024L * 1024L) return file to mimeType
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Android could not read this image." }
+        var sample = 1
+        while ((bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 20_000_000L) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalStateException("Android could not prepare this image for upload.")
+        val optimized = File(file.parentFile, "scan-" + UUID.randomUUID() + ".jpg")
+        try {
+            var quality = 88
+            do {
+                optimized.outputStream().use { output ->
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output)) {
+                        "Could not compress the receipt image."
+                    }
+                }
+                quality -= 10
+            } while (optimized.length() > 25L * 1024L * 1024L && quality >= 68)
+            require(optimized.length() <= 25L * 1024L * 1024L) { "This image is too large to upload, even after optimization." }
+            file.delete()
+            return optimized to "image/jpeg"
+        } catch (e: Exception) {
+            optimized.delete()
+            throw e
+        } finally { bitmap.recycle() }
+    }
+
     fun openReceipt(filePath: String, mimeType: String) {
         val file = File(filePath)
         require(file.isFile) { "The original receipt is not stored on this device." }
@@ -152,25 +184,32 @@ private fun OfficeApp(
     var message by remember { mutableStateOf("") }
 
     fun addFile(file: File, mime: String, displayName: String = file.name) {
-        if (file.length() > 25L * 1024L * 1024L) {
-            file.delete()
-            message = "This file exceeds the server's 25 MiB upload limit."
-            return
-        }
         scope.launch {
-            val record = ReceiptRecord(
-                localId = UUID.randomUUID().toString(),
-                remoteId = null,
-                fileName = displayName,
-                localPath = file.absolutePath,
-                mimeType = mime,
-                createdAt = java.time.Instant.now().toString(),
-                syncState = "PENDING_UPLOAD"
-            )
-            database.receipts().upsert(record)
-            OfficeSync.enqueue(context)
-            page = "income-expenses"
-            message = "Receipt saved on this device. It will upload when a connection is available."
+            try {
+                val prepared = withContext(Dispatchers.IO) { activity.prepareImageForUpload(file, mime) }
+                val uploadFile = prepared.first
+                if (uploadFile.length() > 25L * 1024L * 1024L) {
+                    uploadFile.delete()
+                    message = "This file exceeds the server's 25 MiB upload limit."
+                    return@launch
+                }
+                val uploadName = if (prepared.second != mime) displayName.substringBeforeLast('.', displayName) + ".jpg" else displayName
+                val record = ReceiptRecord(
+                    localId = UUID.randomUUID().toString(),
+                    remoteId = null,
+                    fileName = uploadName,
+                    localPath = uploadFile.absolutePath,
+                    mimeType = prepared.second,
+                    createdAt = java.time.Instant.now().toString(),
+                    syncState = "PENDING_UPLOAD"
+                )
+                database.receipts().upsert(record)
+                OfficeSync.enqueue(context)
+                page = "income-expenses"
+                message = "Receipt saved on this device. It will upload when a connection is available."
+            } catch (e: Exception) {
+                message = e.message ?: "Could not prepare receipt for upload."
+            }
         }
     }
 
