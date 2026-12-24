@@ -453,6 +453,7 @@ private fun ReceiptReviewScreen(
     var vat by remember(receipt.localId) { mutableStateOf(receipt.vatCandidate) }
     var payment by remember(receipt.localId) { mutableStateOf("other") }
     var error by remember(receipt.localId) { mutableStateOf("") }
+    val editable = receipt.syncState !in setOf("COMPLETE", "EXPENSE_PENDING")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TextButton(onClick = onBack) { Text("← Income & expenses") }
         Text("Review receipt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -466,36 +467,47 @@ private fun ReceiptReviewScreen(
             Text(receipt.ocrText.take(1800), style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(supplier, { supplier = it }, Modifier.fillMaxWidth(), label = { Text("Supplier") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Expense category") })
-        OutlinedTextField(expenseDate, { expenseDate = it }, Modifier.fillMaxWidth(), label = { Text("Expense date (YYYY-MM-DD)") })
-        OutlinedTextField(gross, { gross = it }, Modifier.fillMaxWidth(), label = { Text("Gross total (€)") })
-        OutlinedTextField(vat, { vat = it }, Modifier.fillMaxWidth(), label = { Text("VAT amount (€)") })
-        OutlinedTextField(payment, { payment = it }, Modifier.fillMaxWidth(), label = { Text("Payment method: cash, card, bank_transfer or other") })
+        OutlinedTextField(supplier, { supplier = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Supplier") })
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Description") })
+        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Expense category") })
+        OutlinedTextField(expenseDate, { expenseDate = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Expense date (YYYY-MM-DD)") })
+        OutlinedTextField(gross, { gross = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Gross total (€)") })
+        OutlinedTextField(vat, { vat = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("VAT amount (€)") })
+        OutlinedTextField(payment, { payment = it }, Modifier.fillMaxWidth(), enabled = editable, label = { Text("Payment method: cash, card, bank_transfer or other") })
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = {
-            try {
-                val grossCents = euroCents(gross)
-                val vatCents = euroCents(vat.ifBlank { "0" })
-                require(grossCents >= vatCents) { "Gross total must be at least the VAT amount." }
-                require(expenseDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Enter the date as YYYY-MM-DD." }
-                require(payment in setOf("cash", "card", "bank_transfer", "other")) { "Choose cash, card, bank_transfer or other." }
-                val payload = JSONObject()
-                    .put("client_id", receipt.localId)
-                    .put("supplier_name", supplier)
-                    .put("description", description)
-                    .put("category", category)
-                    .put("expense_date", expenseDate)
-                    .put("net_cents", grossCents - vatCents)
-                    .put("vat_cents", vatCents)
-                    .put("gross_cents", grossCents)
-                    .put("payment_method", payment)
-                    .put("payment_status", "paid")
-                onSave(receipt.copy(syncState = "EXPENSE_PENDING", expensePayload = payload.toString(), lastError = null))
-            } catch (e: Exception) { error = e.message ?: "Check the entered values." }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Save reviewed expense and sync") }
+        if (!editable) {
+            Text(
+                if (receipt.syncState == "COMPLETE") "An expense has already been created for this receipt. Edit that expense in the Office administration instead of submitting it again."
+                else "This expense is already queued for synchronization. Wait for the sync result before making another submission.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else {
+            Button(onClick = {
+                try {
+                    val grossCents = euroCents(gross)
+                    val vatCents = euroCents(vat.ifBlank { "0" })
+                    require(grossCents >= vatCents) { "Gross total must be at least the VAT amount." }
+                    require(expenseDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Enter the date as YYYY-MM-DD." }
+                    LocalDate.parse(expenseDate)
+                    require(description.isNotBlank()) { "Enter a description." }
+                    require(category.isNotBlank()) { "Enter an expense category." }
+                    require(payment in setOf("cash", "card", "bank_transfer", "other")) { "Choose cash, card, bank_transfer or other." }
+                    val payload = JSONObject()
+                        .put("client_id", receipt.localId)
+                        .put("supplier_name", supplier)
+                        .put("description", description)
+                        .put("category", category)
+                        .put("expense_date", expenseDate)
+                        .put("net_cents", grossCents - vatCents)
+                        .put("vat_cents", vatCents)
+                        .put("gross_cents", grossCents)
+                        .put("payment_method", payment)
+                        .put("payment_status", "paid")
+                    onSave(receipt.copy(syncState = "EXPENSE_PENDING", expensePayload = payload.toString(), lastError = null))
+                } catch (e: Exception) { error = e.message ?: "Check the entered values." }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Save reviewed expense and sync") }
+        }
         Spacer(Modifier.height(12.dp))
         Text("Original document is retained on the server and linked to the expense.", style = MaterialTheme.typography.bodySmall)
     }
