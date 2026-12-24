@@ -1,6 +1,5 @@
 package nl.knetterman.office
 
-import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -45,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,12 +87,26 @@ class MainActivity : ComponentActivity() {
 
     fun capturedFile(): File? = captureFile
 
-    fun copyUriToPrivateFile(uri: Uri): Pair<File, String> {
+    fun openReceipt(filePath: String, mimeType: String) {
+        val file = File(filePath)
+        require(file.isFile) { "The original receipt is not stored on this device." }
+        val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", file)
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(android.content.Intent.createChooser(view, "Open receipt"))
+    }
+
+    fun copyUriToPrivateFile(uri: Uri): Triple<File, String, String> {
         val name = displayName(uri) ?: "receipt-" + UUID.randomUUID()
         val safeName = name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
         val mime = contentResolver.getType(uri) ?: when {
             safeName.endsWith(".pdf", true) -> "application/pdf"
+            safeName.endsWith(".png", true) -> "image/png"
+            safeName.endsWith(".webp", true) -> "image/webp"
             else -> "image/jpeg"
+        }
+        require(mime.lowercase() in setOf("application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp")) {
+            "Only PDF, JPEG, PNG and WEBP receipts are supported."
         }
         val extension = when (mime.lowercase()) {
             "application/pdf" -> ".pdf"
@@ -104,12 +116,13 @@ class MainActivity : ComponentActivity() {
             else -> if (safeName.contains(".")) safeName.substringAfterLast('.', "jpg").let { ".$it" } else ".jpg"
         }
         val directory = File(filesDir, "receipts").apply { mkdirs() }
+        val displayName = if (safeName.contains(".")) safeName else safeName + extension
         val destination = File(directory, UUID.randomUUID().toString() + extension)
         contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Android could not open the selected document." }
             destination.outputStream().use { output -> input.copyTo(output) }
         }
-        return destination to mime
+        return Triple(destination, mime, displayName)
     }
 
     private fun displayName(uri: Uri): String? {
@@ -136,12 +149,12 @@ private fun OfficeApp(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
-    fun addFile(file: File, mime: String) {
+    fun addFile(file: File, mime: String, displayName: String = file.name) {
         scope.launch {
             val record = ReceiptRecord(
                 localId = UUID.randomUUID().toString(),
                 remoteId = null,
-                fileName = file.name,
+                fileName = displayName,
                 localPath = file.absolutePath,
                 mimeType = mime,
                 createdAt = java.time.Instant.now().toString(),
@@ -159,7 +172,7 @@ private fun OfficeApp(
             busy = true
             try {
                 val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(initialSharedUri) }
-                addFile(copied.first, copied.second)
+                addFile(copied.first, copied.second, copied.third)
             } catch (e: Exception) { message = e.message ?: "Could not import shared document." }
             finally { busy = false }
         }
@@ -207,6 +220,7 @@ private fun OfficeApp(
                         ReceiptReviewScreen(
                             receipt = selectedReceipt!!,
                             onBack = { selectedReceipt = null },
+                            onOpenOriginal = { activity.openReceipt(selectedReceipt!!.localPath, selectedReceipt!!.mimeType) },
                             onSave = { updated ->
                                 scope.launch {
                                     database.receipts().upsert(updated)
@@ -357,6 +371,7 @@ private fun IncomeExpensesScreen(
 private fun ReceiptReviewScreen(
     receipt: ReceiptRecord,
     onBack: () -> Unit,
+    onOpenOriginal: () -> Unit,
     onSave: (ReceiptRecord) -> Unit
 ) {
     var supplier by remember(receipt.localId) { mutableStateOf(receipt.supplierCandidate) }
@@ -371,6 +386,7 @@ private fun ReceiptReviewScreen(
         TextButton(onClick = onBack) { Text("← Income & expenses") }
         Text("Review receipt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(receipt.fileName, style = MaterialTheme.typography.bodySmall)
+        if (receipt.localPath.isNotBlank()) OutlinedButton(onClick = onOpenOriginal, modifier = Modifier.fillMaxWidth()) { Text("Open original receipt") }
         Spacer(Modifier.height(8.dp))
         Text("OCR suggestions must be checked against the original receipt. No expense is created automatically.")
         Text("OCR status: " + (receipt.ocrStatus.ifBlank { "waiting for upload" }))
