@@ -148,7 +148,7 @@ object OfficeSync {
 
     fun enqueue(context: Context) {
         val request = OneTimeWorkRequestBuilder<OfficeSyncWorker>().setConstraints(connected).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("office-receipt-sync", ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork("office-receipt-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     fun schedulePeriodic(context: Context) {
