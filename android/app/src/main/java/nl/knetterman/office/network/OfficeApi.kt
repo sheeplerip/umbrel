@@ -66,6 +66,20 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
             JSONArray(body)
         } finally { c.disconnect() }
     }
+    fun expenses(): JSONArray = getArray("/api/expenses")
+    fun invoices(): JSONArray = getArray("/api/invoices")
+
+    private fun getArray(path: String): JSONArray {
+        val c = connection(path, "GET")
+        return try {
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw OfficeApiException(code, "Could not refresh " + path + " (HTTP " + code + ")")
+            JSONArray(body)
+        } finally { c.disconnect() }
+    }
+
     fun createExpense(payload: JSONObject): JSONObject {
         val c = connection("/api/expenses", "POST", "application/json; charset=utf-8")
         return try { c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }; readJson(c) }
