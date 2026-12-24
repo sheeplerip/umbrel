@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import nl.knetterman.office.data.OfficeDatabase
+import nl.knetterman.office.data.FinancialRecord
 import nl.knetterman.office.data.ReceiptRecord
 import nl.knetterman.office.network.OfficeApi
 import nl.knetterman.office.security.SecureSessionStore
@@ -93,6 +94,45 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     )
                 }
             }
+            val financialDao = OfficeDatabase.get(applicationContext).financials()
+            val remoteExpenses = api.expenses()
+            for (i in 0 until remoteExpenses.length()) {
+                val item = remoteExpenses.getJSONObject(i)
+                val id = item.optString("id")
+                if (id.isBlank()) continue
+                financialDao.upsert(
+                    FinancialRecord(
+                        localId = "expense-" + id,
+                        remoteId = id,
+                        kind = "expense",
+                        title = item.optString("description", "Expense"),
+                        amountCents = item.optInt("gross_cents"),
+                        recordDate = item.optString("expense_date", ""),
+                        counterparty = item.optString("supplier_name", ""),
+                        status = item.optString("payment_status", "paid")
+                    )
+                )
+            }
+            val remoteInvoices = api.invoices()
+            for (i in 0 until remoteInvoices.length()) {
+                val item = remoteInvoices.getJSONObject(i)
+                val id = item.optString("id")
+                val status = item.optString("status")
+                if (id.isBlank() || status == "draft") continue
+                financialDao.upsert(
+                    FinancialRecord(
+                        localId = "invoice-" + id,
+                        remoteId = id,
+                        kind = "income",
+                        title = "Invoice " + item.optString("number", id.take(8)),
+                        amountCents = item.optInt("gross_cents"),
+                        recordDate = item.optString("issue_date", item.optString("created_at", "")),
+                        counterparty = item.optString("customer_name", ""),
+                        status = status
+                    )
+                )
+            }
+
             Result.success()
         } catch (e: Exception) {
             // Keep the durable outbox entry unchanged. WorkManager retries when connected.
