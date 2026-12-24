@@ -17,7 +17,7 @@ The backend OCR path is server-side Tesseract configured with Dutch and English 
 ## Android flow
 
 - Camera capture uses Android's camera activity and a FileProvider URI; document picker and ACTION_SEND imports support PDF/JPEG/PNG/WEBP.
-- Each imported file is copied into app-private storage and recorded in Room before upload.
+- Each imported file is copied into app-private storage and recorded in Room before upload. If an image exceeds the server's size/pixel limits, a reduced JPEG upload copy is created while the full local original is retained for review.
 - The Room outbox uses explicit states: PENDING_UPLOAD, OCR_PENDING, OCR_READY, EXPENSE_PENDING and COMPLETE.
 - WorkManager requires network connectivity, retries transient failures and also runs a six-hour periodic refresh.
 - The upload endpoint's SHA-256 duplicate detection prevents duplicate source-document rows.
