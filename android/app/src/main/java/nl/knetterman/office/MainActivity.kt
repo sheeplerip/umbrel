@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         OfficeSync.schedulePeriodic(this)
         val database = OfficeDatabase.get(this)
         val session = SecureSessionStore(this)
+        if (!session.token().isNullOrBlank()) OfficeSync.enqueue(this)
         val shared = sharedUri(intent)
         setContent {
             MaterialTheme {
@@ -254,9 +255,17 @@ private fun OfficeApp(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Knetterman's Office", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 TextButton(onClick = {
-                    session.clearToken()
-                    loggedIn = false
-                    page = "overview"
+                    scope.launch {
+                        val token = session.token()
+                        if (!token.isNullOrBlank()) {
+                            withContext(Dispatchers.IO) {
+                                runCatching { OfficeApi(session.serverUrl(), token).logout() }
+                            }
+                        }
+                        session.clearToken()
+                        loggedIn = false
+                        page = "overview"
+                    }
                 }) { Text("Sign out") }
             }
             Spacer(Modifier.height(18.dp))
