@@ -240,9 +240,11 @@ async def upload_document(file:UploadFile=File(...),document_type:str=Form(defau
                     pages=convert_from_bytes(data,dpi=160,first_page=1,last_page=8)
                     ocr_text="\n".join(pytesseract.image_to_string(page,lang="nld+eng") for page in pages)[:100000]
             else:
-                from PIL import Image
+                from PIL import Image, ImageOps
                 import pytesseract
-                ocr_text=pytesseract.image_to_string(Image.open(io.BytesIO(data)),lang="nld+eng")[:100000]
+                with Image.open(io.BytesIO(data)) as source_image:
+                    oriented_image = ImageOps.exif_transpose(source_image)
+                    ocr_text=pytesseract.image_to_string(oriented_image,lang="nld+eng")[:100000]
             ocr_status="review" if ocr_text.strip() else "empty"
         except Exception as e:error=type(e).__name__
         try:
