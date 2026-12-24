@@ -58,6 +58,7 @@ import org.json.JSONObject
 import java.io.File
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -515,6 +516,11 @@ private fun statusLabel(receipt: ReceiptRecord): String = when (receipt.syncStat
 
 private fun normalizeDate(value: String): String {
     if (value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return value
+    val patterns = listOf("d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "d/M/yy", "d-M-yy", "d.M.yy")
+    for (pattern in patterns) {
+        try { return LocalDate.parse(value.trim(), DateTimeFormatter.ofPattern(pattern)).toString() }
+        catch (_: Exception) { }
+    }
     return LocalDate.now().toString()
 }
 
