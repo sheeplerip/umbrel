@@ -36,7 +36,8 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (!file.isFile) throw IllegalStateException("Local receipt file is missing: " + receipt.fileName)
                     val uploaded = api.uploadDocument(file, receipt.mimeType, "receipt", receipt.fileName)
                     val document = uploaded.optJSONObject("document") ?: throw IllegalStateException("Server did not return a document")
-                    receipt = receipt.copy(
+                    val latestAfterUpload = dao.byLocalId(receipt.localId) ?: receipt
+                    receipt = latestAfterUpload.copy(
                         remoteId = document.getString("id"),
                         syncState = "OCR_PENDING",
                         lastError = null
@@ -48,8 +49,9 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     val result = api.documentOcr(receipt.remoteId!!)
                     val extraction = result.optJSONObject("extraction") ?: JSONObject()
                     val fields = extraction.optJSONObject("fields") ?: JSONObject()
-                    receipt = receipt.copy(
-                        syncState = if (receipt.expensePayload == null) "OCR_READY" else "EXPENSE_PENDING",
+                    val latestAfterOcr = dao.byLocalId(receipt.localId) ?: receipt
+                    receipt = latestAfterOcr.copy(
+                        syncState = if (latestAfterOcr.expensePayload == null) "OCR_READY" else "EXPENSE_PENDING",
                         ocrStatus = result.optString("status", "unavailable"),
                         ocrText = extraction.optString("text", ""),
                         supplierCandidate = fields.optString("supplier_candidate", ""),
@@ -61,6 +63,7 @@ class OfficeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     dao.upsert(receipt)
                 }
 
+                receipt = dao.byLocalId(receipt.localId) ?: receipt
                 if (receipt.syncState == "EXPENSE_PENDING" && receipt.expensePayload != null) {
                     val payload = JSONObject(receipt.expensePayload)
                         .put("document_id", receipt.remoteId)
