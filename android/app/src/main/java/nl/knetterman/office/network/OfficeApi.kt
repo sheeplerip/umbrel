@@ -37,6 +37,14 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
             readJson(c)
         } finally { c.disconnect() }
     }
+    fun logout() {
+        val c = connection("/api/auth/logout", "POST")
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw OfficeApiException(code, "Could not revoke the Office session (HTTP " + code + ")")
+        } finally { c.disconnect() }
+    }
+
     fun uploadDocument(file: File, mimeType: String, documentType: String = "receipt", originalName: String = file.name): JSONObject {
         val boundary = "Office-" + UUID.randomUUID().toString().replace("-", "")
         val c = connection("/api/documents", "POST", "multipart/form-data; boundary=" + boundary)
