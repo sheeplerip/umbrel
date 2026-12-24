@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
             else -> if (safeName.contains(".")) safeName.substringAfterLast('.', "jpg").let { ".$it" } else ".jpg"
         }
         val directory = File(filesDir, "receipts").apply { mkdirs() }
-        val displayName = if (safeName.contains(".")) safeName else safeName + extension
+        val displayName = safeName.substringBeforeLast('.', safeName) + extension
         val destination = File(directory, UUID.randomUUID().toString() + extension)
         contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Android could not open the selected document." }
@@ -195,7 +195,7 @@ private fun OfficeApp(
                 busy = true
                 try {
                     val copied = withContext(Dispatchers.IO) { activity.copyUriToPrivateFile(uri) }
-                    addFile(copied.first, copied.second)
+                    addFile(copied.first, copied.second, copied.third)
                 } catch (e: Exception) { message = e.message ?: "Could not import file." }
                 finally { busy = false }
             }
