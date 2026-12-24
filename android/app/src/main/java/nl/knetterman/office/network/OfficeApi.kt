@@ -28,7 +28,14 @@ class OfficeApi(private val baseUrl: String, private val token: String? = null) 
                 catch (_: Exception) { "HTTP " + code + ": " + body }
             throw OfficeApiException(code, message)
         }
-        return if (body.isBlank()) JSONObject() else JSONObject(body)
+        if (body.isBlank()) return JSONObject()
+        return try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            val contentType = c.contentType ?: "unknown content type"
+            val preview = body.replace(Regex("\\s+"), " ").take(180)
+            throw OfficeApiException(code, "The server returned an unexpected response ($contentType). Check the Umbrel app address and proxy login settings. Response: $preview")
+        }
     }
     fun login(username: String, password: String): JSONObject {
         val c = connection("/api/auth/login", "POST", "application/json; charset=utf-8")
