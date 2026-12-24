@@ -20,6 +20,7 @@ data class ReceiptRecord(
     val remoteId: String?,
     val fileName: String,
     val localPath: String,
+    val uploadPath: String? = null,
     val mimeType: String,
     val createdAt: String,
     val syncState: String,
@@ -63,7 +64,7 @@ interface FinancialDao {
     fun observeAll(): Flow<List<FinancialRecord>>
 }
 
-@Database(entities = [ReceiptRecord::class, FinancialRecord::class], version = 2, exportSchema = false)
+@Database(entities = [ReceiptRecord::class, FinancialRecord::class], version = 3, exportSchema = false)
 abstract class OfficeDatabase : RoomDatabase() {
     abstract fun receipts(): ReceiptDao
     abstract fun financials(): FinancialDao
@@ -77,9 +78,15 @@ abstract class OfficeDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipts ADD COLUMN uploadPath TEXT")
+            }
+        }
+
         fun get(context: Context): OfficeDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, OfficeDatabase::class.java, "knettermans-office-local.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }
