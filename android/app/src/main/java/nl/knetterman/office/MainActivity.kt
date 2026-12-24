@@ -125,7 +125,14 @@ class MainActivity : ComponentActivity() {
         val file = File(filePath)
         require(file.isFile) { "The original receipt is not stored on this device." }
         val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", file)
-        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, mimeType)
+        val localMime = when (file.extension.lowercase()) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "jpg", "jpeg" -> "image/jpeg"
+            else -> mimeType
+        }
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, localMime)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(android.content.Intent.createChooser(view, "Open receipt"))
     }
