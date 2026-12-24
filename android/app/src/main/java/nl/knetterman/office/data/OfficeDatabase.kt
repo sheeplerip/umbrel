@@ -53,6 +53,8 @@ interface ReceiptDao {
     fun observeAll(): Flow<List<ReceiptRecord>>
     @Query("SELECT * FROM receipts WHERE syncState IN ('PENDING_UPLOAD','OCR_PENDING','EXPENSE_PENDING') ORDER BY createdAt ASC")
     suspend fun pending(): List<ReceiptRecord>
+    @Query("SELECT * FROM receipts WHERE localId = :id LIMIT 1")
+    suspend fun byLocalId(id: String): ReceiptRecord?
     @Query("SELECT * FROM receipts WHERE remoteId = :id LIMIT 1")
     suspend fun byRemoteId(id: String): ReceiptRecord?
     @Query("DELETE FROM receipts WHERE localId = :id")
