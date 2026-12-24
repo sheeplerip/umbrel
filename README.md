@@ -14,7 +14,7 @@ The app ID is `knetterman-office`. Its Umbrel listing and Compose deployment are
 
 GitHub Actions builds the server image from `server/Dockerfile` and publishes it to GitHub Container Registry (GHCR) when `main` changes. The first published package may be private by default. Before installing on Umbrel, open the package settings for `knettermans-office` in GitHub and set package visibility to **Public**, so the Umbrel host can pull it without GitHub credentials.
 
-The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.0`.
+The app manifest currently points to `ghcr.io/sheeplerip/knettermans-office:0.1.6`.
 
 ## Important: development preview only
 
