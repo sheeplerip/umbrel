@@ -131,6 +131,7 @@ def create_phone_pairing(user=Depends(auth)):
         c.execute("INSERT INTO pairing_codes(id,user_id,code_hash,expires_at,created_at,used_at) VALUES(?,?,?,?,?,NULL)",
                   (ident(),user["id"],token_hash(code),expires,created.isoformat()))
         audit(c,user,"create_phone_pairing","sessions",None)
+        c.commit()
         return {"code":code,"expires_in":600}
     finally:
         c.close()
