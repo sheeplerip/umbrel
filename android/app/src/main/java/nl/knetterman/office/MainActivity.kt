@@ -114,7 +114,6 @@ class MainActivity : ComponentActivity() {
                 quality -= 10
             } while (optimized.length() > 25L * 1024L * 1024L && quality >= 68)
             require(optimized.length() <= 25L * 1024L * 1024L) { "This image is too large to upload, even after optimization." }
-            file.delete()
             return optimized to "image/jpeg"
         } catch (e: Exception) {
             optimized.delete()
@@ -191,7 +190,7 @@ private fun OfficeApp(
                 val prepared = withContext(Dispatchers.IO) { activity.prepareImageForUpload(file, mime) }
                 val uploadFile = prepared.first
                 if (uploadFile.length() > 25L * 1024L * 1024L) {
-                    uploadFile.delete()
+                    if (uploadFile != file) uploadFile.delete()
                     message = "This file exceeds the server's 25 MiB upload limit."
                     return@launch
                 }
@@ -200,7 +199,8 @@ private fun OfficeApp(
                     localId = UUID.randomUUID().toString(),
                     remoteId = null,
                     fileName = uploadName,
-                    localPath = uploadFile.absolutePath,
+                    localPath = file.absolutePath,
+                    uploadPath = uploadFile.absolutePath,
                     mimeType = prepared.second,
                     createdAt = java.time.Instant.now().toString(),
                     syncState = "PENDING_UPLOAD"
