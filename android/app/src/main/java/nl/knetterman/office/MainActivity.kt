@@ -1,6 +1,10 @@
 package nl.knetterman.office
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
@@ -106,6 +110,19 @@ class MainActivity:ComponentActivity() {
  fun cameraUri():Uri {cameraFile=ReceiptStore(filesDir).newFile("jpg");return FileProvider.getUriForFile(this,"$packageName.fileprovider",cameraFile!!)}
  fun capturedFile()=cameraFile
  fun importUri(uri:Uri)=ReceiptStore(filesDir).copy(uri,contentResolver)
+ private fun recognizeBest(recognizer:com.google.mlkit.vision.text.TextRecognizer,bitmap:Bitmap):String {
+  val original=Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap,0))).text
+  val enhanced=Bitmap.createBitmap(bitmap.width,bitmap.height,Bitmap.Config.ARGB_8888)
+  val matrix=ColorMatrix().apply{setSaturation(0f);setScale(1.35f,1.35f,1.35f,1f)}
+  Canvas(enhanced).drawBitmap(bitmap,0f,0f,Paint().apply{colorFilter=ColorMatrixColorFilter(matrix)})
+  val improved=try{Tasks.await(recognizer.process(InputImage.fromBitmap(enhanced,0))).text}finally{enhanced.recycle()}
+  fun score(text:String):Int {
+   val digits=Regex("""\d""").findAll(text).count()
+   val labels=listOf("total","totaal","te betalen","btw","vat","eur","amount due")
+   return text.length+digits*2+labels.sumOf{if(text.contains(it,true))12 else 0}
+  }
+  return if(score(improved)>score(original))improved else original
+ }
  fun recognize(file:File):String {
   val recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);val out=StringBuilder()
   try {
@@ -114,7 +131,7 @@ class MainActivity:ComponentActivity() {
      val scale=minOf(1800f/page.width,2400f/page.height)
      val bmp=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
      page.render(bmp,null,android.graphics.Matrix().apply{postScale(scale,scale)},PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-     try{val t=Tasks.await(recognizer.process(InputImage.fromBitmap(bmp,0))).text;if(t.isNotBlank())out.append("\n--- Page "+(i+1)+" ---\n").append(t)}finally{bmp.recycle()}
+     try{val t=recognizeBest(recognizer,bmp);if(t.isNotBlank())out.append("\n--- Page "+(i+1)+" ---\n").append(t)}finally{bmp.recycle()}
     }}
    } else {
     val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(file.path,bounds)
@@ -142,13 +159,20 @@ class MainActivity:ComponentActivity() {
   try{
    val raw=withContext(Dispatchers.IO){activity.recognize(file)}
    val p=ReceiptParser.parse(raw)
+   val duplicate=withContext(Dispatchers.IO){
+    p.supplier!=null && p.date!=null && p.total!=null && store.all().any{
+     it.supplier.equals(p.supplier,ignoreCase=true) && it.date==p.date.toString() && ReceiptParser.parseMoney(it.total)==p.total
+    }
+   }
+   val flags=p.reviewFlags.toMutableList()
+   if(duplicate)flags.add("possible duplicate: same supplier, date and total")
    val session=activeSession?:withContext(Dispatchers.IO){store.startSession()}.also{activeSession=it}
    val category=withContext(Dispatchers.IO){store.categoryFor(p.supplier.orEmpty())}?:p.category
    val r=Receipt(UUID.randomUUID().toString(),file.name,file.path,Instant.now().toString(),
     supplier=p.supplier.orEmpty(),date=p.date?.toString().orEmpty(),total=p.total?.let{ReceiptParser.money(it)}.orEmpty(),
     vat=p.vat?.let{ReceiptParser.money(it)}.orEmpty(),category=category,payment=p.payment,ocr=raw,sessionId=session,
     subtotal=p.subtotal?.let{ReceiptParser.money(it)}.orEmpty(),currency=p.currency,description=p.description,
-    reviewFlags=p.reviewFlags.joinToString("; "))
+    reviewFlags=flags.joinToString("; "))
    withContext(Dispatchers.IO){store.save(r)};list=store.all();selected=r
    message=if(raw.isBlank())"No text detected; enter details manually." else if(r.reviewFlags.isNotBlank())"Receipt read. Check: "+r.reviewFlags else "Receipt read. Verify the suggested details."
   }catch(e:Exception){message=e.message?:"Could not scan receipt"}finally{busy=false}
