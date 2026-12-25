@@ -36,8 +36,10 @@ object ReceiptParser {
  private fun safeDate(y:Int,m:Int,d:Int)=runCatching{LocalDate.of(y,m,d)}.getOrNull()
  private fun total(lines:List<String>):Long? {
   val candidates=lines.mapNotNull{line->
-   val lower=line.lowercase(Locale.ROOT);if(negative.any{lower.contains(it)})return@mapNotNull null
-   val rank=when{listOf("te betalen","amount due","grand total","eindtotaal").any{lower.contains(it)}->5;listOf("totaal incl","total due","balance due").any{lower.contains(it)}->4;lower.contains("totaal")||Regex("""\btotal\b""").containsMatchIn(lower)->3;lower.contains("betaald")||lower.contains("amount paid")->2;else->0}
+   val lower=line.lowercase(Locale.ROOT)
+   val strongTotal=listOf("te betalen","amount due","grand total","eindtotaal","totaal incl","total due","balance due").any{lower.contains(it)}
+   if(negative.any{lower.contains(it)}&&!strongTotal)return@mapNotNull null
+   val rank=when{listOf("te betalen","amount due","grand total","eindtotaal").any{lower.contains(it)}->5;listOf("totaal incl","total due","balance due").any{lower.contains(it)}->4;Regex("""\b(totaal|total)\b""").containsMatchIn(lower)->3;lower.contains("betaald")||lower.contains("amount paid")->2;else->0}
    amounts(line).lastOrNull()?.let{if(rank>0)rank to it else null}
   }
   if(candidates.isNotEmpty())return candidates.maxWithOrNull(compareBy<Pair<Int,Long>>{it.first}.thenBy{it.second})?.second
