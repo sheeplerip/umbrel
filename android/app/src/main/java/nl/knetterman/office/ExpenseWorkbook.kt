@@ -6,7 +6,9 @@ import java.util.zip.ZipOutputStream
 object ExpenseWorkbook {
  private fun esc(s:String)=s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
  private fun col(n:Int):String {var x=n;val b=StringBuilder();while(x>0){val r=(x-1)%26;b.insert(0,('A'.code+r).toChar());x=(x-1)/26};return b.toString()}
- private fun cell(ref:String,v:String,numeric:Boolean=false):String=if(numeric&&v.toDoubleOrNull()!=null)"""<c r="$ref"><v>$v</v></c>""" else """<c r="$ref" t="inlineStr"><is><t xml:space="preserve">\${esc(v)}</t></is></c>"""
+ private fun cell(ref:String,v:String,numeric:Boolean=false,style:Int=0):String =
+  if(numeric&&v.toDoubleOrNull()!=null)"""<c r="$ref" s="$style"><v>$v</v></c>"""
+  else """<c r="$ref" s="$style" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>"""
  fun xlsx(receipts:List<Receipt>):ByteArray {
   val rows=receipts.sortedWith(compareBy<Receipt>{it.date.isBlank()}.thenBy{it.date}.thenBy{it.supplier})
   val head=listOf("Date","Supplier","Category","Description","Subtotal excl. VAT","VAT","Total incl. VAT","Currency","Payment","Notes","Review")
@@ -26,11 +28,18 @@ object ExpenseWorkbook {
   return out.toByteArray()
  }
  private fun sheet(rows:List<List<String>>):String {
+  val summary=rows.firstOrNull()?.firstOrNull()=="Category"
+  val widths=if(summary) listOf(30,14,18,14) else listOf(14,28,24,34,20,16,20,12,16,28,32)
+  val cols=widths.mapIndexed{index,width->"""<col min="${index+1}" max="${index+1}" width="$width" customWidth="1"/>"""}.joinToString("")
   val body=rows.mapIndexed{ri,row->
-   val cells=row.mapIndexed{ci,v->val ref=col(ci+1)+(ri+1);val numeric=ri>0&&((ci==1&&rows[0][0]=="Category")||ci in 4..6);val value=if(numeric&&ci in 4..6)ReceiptParser.parseMoney(v)?.let{ReceiptParser.money(it)}?:v else v;cell(ref,value,numeric)}.joinToString("")
-   """<row r="\${ri+1}">$cells</row>"""
+   val cells=row.mapIndexed{ci,v->
+    val ref=col(ci+1)+(ri+1)
+    val numeric=ri>0&&(if(summary)ci==1||ci==2 else ci in 4..6)
+    cell(ref,v,numeric,if(ri==0)1 else if(numeric)2 else 0)
+   }.joinToString("")
+   """<row r="${ri+1}">$cells</row>"""
   }.joinToString("")
-  return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>$body</sheetData><autoFilter ref="A1:\${col(rows.first().size)}\${rows.size}"/></worksheet>"""
+  return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>$cols</cols><sheetData>$body</sheetData><autoFilter ref="A1:${col(rows.first().size)}${rows.size}"/></worksheet>"""
  }
  fun csv(receipts:List<Receipt>):String {
   val head=listOf("Date","Supplier","Category","Description","Subtotal excl. VAT","VAT","Total incl. VAT","Currency","Payment","Notes","Review")
