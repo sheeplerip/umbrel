@@ -119,7 +119,7 @@ class MainActivity:ComponentActivity() {
   fun score(text:String):Int {
    val digits=Regex("""\d""").findAll(text).count()
    val labels=listOf("total","totaal","te betalen","btw","vat","eur","amount due")
-   return text.length+digits*2+labels.sumOf{if(text.contains(it,true))12 else 0}
+   return text.length+digits*2+labels.count{text.contains(it,true)}*12
   }
   return if(score(improved)>score(original))improved else original
  }
