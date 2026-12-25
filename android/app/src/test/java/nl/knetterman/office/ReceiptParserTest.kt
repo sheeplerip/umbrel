@@ -28,6 +28,7 @@ class ReceiptParserTest {
   ZipInputStream(ByteArrayInputStream(bytes)).use{zip->while(true){val entry=zip.nextEntry?:break;names.add(entry.name)}}
   assertTrue(names.contains("xl/worksheets/sheet1.xml"))
   assertTrue(names.contains("xl/worksheets/sheet2.xml"))
+  assertTrue(names.contains("xl/styles.xml"))
  }
 
 }
