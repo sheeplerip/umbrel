@@ -1,21 +1,17 @@
-# Knetterman's Office — standalone Android receipt scanner
+# Knetterman's Office — standalone expense scanner 0.5.0
 
-This Android app is intentionally independent from the Umbrel server.
+JDK 17 · Android SDK 35 · AGP 8.9.3 · Gradle 8.11.1 · Kotlin 2.0.21.
+Open the android directory in Android Studio.
 
-## Build
-- JDK 17
-- Android SDK Platform 35
-- Android Gradle Plugin 8.9.3
-- Gradle 8.11.1
-- Kotlin 2.0.21
+## Workflow
+1. Start a session.
+2. Photograph as many receipts as required. Review/save each receipt, then capture the next.
+3. Import images or PDFs as needed (PDF scanning supports up to 10 pages).
+4. Finish the session and export an Excel workbook (.xlsx) or CSV.
+5. Expenses are sorted by transaction date; undated records follow dated entries.
 
-Open this `android` directory in Android Studio and run the app.
+## Extraction
+On-device ML Kit OCR extracts text. The offline parser proposes supplier, date, subtotal, VAT, total, currency, payment method and expense category. It recognizes Dutch and English total labels and EU/US decimal conventions, and flags missing or inconsistent amounts. Supplier/category corrections are remembered locally. The workbook contains an Expenses sheet and Category summary sheet.
 
-## Receipt workflow
-1. Open Income & expenses.
-2. Take a receipt photo or import an image/PDF (also accepts Android shares).
-3. On-device ML Kit text recognition extracts text without uploading anything. For PDFs, up to 10 pages are rendered and scanned.
-4. Review the extracted text and manually verify/edit supplier, date, total, VAT, category, payment method and notes.
-5. Save. The original scan remains in the app-private `files/receipts/` directory and the record is stored as one readable JSON record per line in `files/receipts.txt`.
-
-There is no sign-in, pairing, token, network permission, server API, Umbrel dependency, Room database or background sync. Receipt data remains on this device. OCR is a helper only: verify all values before relying on them. This is a development/testing build, not certified bookkeeping software.
+## Privacy
+No login, network permission, cloud OCR or Umbrel dependency. Original scans are stored in app-private files/receipts/ and readable JSON Lines records in files/receipts.txt. Verify OCR results against the original receipt. This is a test build, not certified bookkeeping software.
